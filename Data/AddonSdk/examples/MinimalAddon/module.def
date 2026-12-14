@@ -1,0 +1,4 @@
+[Module]
+Name=MinimalAddon
+Version=1.0.0
+Files=main.lua

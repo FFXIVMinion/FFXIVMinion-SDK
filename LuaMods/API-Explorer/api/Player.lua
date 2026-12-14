@@ -1,0 +1,648 @@
+-- Player conditions are a local-player API, separate from entity statuses.
+-- One lexical scope per file, so the merged package stays under LuaJIT's local limit.
+do
+local conditionNames = {}
+for name in ([[
+Normal Dead Emoting Mounted Crafting Gathering MeldingMateria AnimLock Carrying RidingPillion
+ChocoboRacing PlayingLordOfVerminion ParticipatingInCustomMatch Performing Occupied InCombat Casting
+OccupiedInEvent OccupiedInQuestEvent BoundByDuty OccupiedInCutSceneEvent InDuelingArea TradeOpen
+ExecutingCraftingAction PreparingToCraft ExecutingGatheringAction Fishing BetweenAreas Stealthed Jumping
+UsingChocoboTaxi OccupiedSummoningBell SystemError LoggingOut WaitingForDuty MountOrOrnamentTransition
+WatchingCutscene WaitingForDutyFinder CreatingCharacter GimmickJump PvPDisplayActive Mounting CarryingItem
+UsingPartyFinder UsingHousingFunctions Transformed OnFreeTrial BeingMoved RegisteringForRaceOrMatch
+WaitingForRaceOrMatch WaitingForTripleTriadMatch InFlight WatchingCutscene78 InDeepDungeon Swimming Diving
+RegisteringForTripleTriadMatch ParticipatingInCrossWorldPartyOrAlliance DutyRecorderPlayback MountImmobile
+RolePlaying InDutyQueue ReadyingVisitOtherWorld WaitingToVisitOtherWorld UsingFashionAccessory Disguised
+RecruitingWorldOnly EditingPortrait ClientPath PilotingMech EditingStrategyBoard
+]]):gmatch("%S+") do
+    conditionNames[#conditionNames + 1] = name
+end
+
+PlayerApiExplorer = {}
+local function row(name, valueType, description)
+    return { name = name, type = valueType, description = description or "" }
+end
+
+local group = {
+    id = "Player",
+    icon = Icons.Users,
+    source = "FFXIVMinion.d.lua / Player, Gearsets, ReviveState",
+    summary = "Local player, jobs, gearsets, conditions, and companion.",
+    tabs = {
+        { id = "general", label = "Player" },
+        { id = "jobs", label = "Jobs" },
+        { id = "stats", label = "Stats" },
+        { id = "companion", label = "Companion" },
+        { id = "conditions", label = "Conditions" },
+        { id = "gearsets", label = "Gearsets" },
+        { id = "commands", label = "Commands" },
+    },
+    members = {},
+}
+
+local function add(tab, name, signature, summary, parameters, returns, options)
+    local member = {
+        tab = tab, id = "Player." .. name, name = name, kind = "function",
+        signature = signature, summary = summary, parameters = parameters,
+        returns = returns, action = name,
+    }
+    if options then
+        member.liveKey = options.live and "player." .. name or nil
+        member.sideEffect = options.sideEffect
+        member.command = options.command
+        -- A live reader without arguments shows its value; Run repeats it.
+        member.role = options.live and "values" or nil
+    end
+    group.members[#group.members + 1] = member
+    return member
+end
+
+local generalReaders = {
+    { "GetRace", "integer?", "Race row ID.", "raceId" },
+    { "GetSyncedLevel", "integer?", "Effective level after syncing.", "level" },
+    { "GetItemLevel", "integer?", "Current item level.", "itemLevel" },
+    { "GetReviveState", "integer?", "ReviveState value.", "state" },
+    { "GetReviveStateName", "string?", "Revive state name.", "name" },
+    { "GetBusyReason", "string?", "What keeps you from acting now (zoning, a cutscene, a talk, dead, LockActions), or nil.", "reason" },
+    { "GetStatusLock", "string?", "Status lock on you now: Actions (Stun, Sleep, Down for the Count) or Movement (Bind), or nil.", "lock" },
+    { "GetRevivePrompt", "string?", "Revive question shown: ReturnHome (after death) or AcceptRaise; answer with Player.AnswerReturnHome or Player.AnswerRaise.", "kind" },
+    { "GetMaxExpansion", "integer?", "Highest unlocked ExVersion ID.", "expansionId" },
+    { "GetMaxExpansionName", "string?", "Highest unlocked expansion name.", "name", true },
+    { "GetGrandCompany", "integer?", "Current Grand Company ID.", "grandCompanyId" },
+    { "GetCurrentGrandCompanyName", "string?", "Current Grand Company name.", "name", true },
+}
+local jobReaders = {
+    { "GetHighestClassJobLevel", "integer?", "Highest attained ClassJob level.", "level" },
+}
+local autoReaders = { general = generalReaders, jobs = jobReaders }
+
+local function addReaders(tab, specs)
+    for _, spec in ipairs(specs) do
+        local name, resultType, summary, resultName = spec[1], spec[2], spec[3], spec[4]
+        add(tab, name, "Player." .. name .. "(): " .. resultType, summary, nil,
+            { row(resultName, resultType) }, { live = true })
+    end
+end
+addReaders("general", generalReaders)
+addReaders("jobs", jobReaders)
+
+-- Static names (ClassJob, BaseParam, Race, ExVersion ...) come from GameData.GetCachedRow.
+-- Readers with one ID argument: range, default, parameter, result, and whether
+-- the ID may be nil for the current job.
+local inputSpecs = {
+    GetClassJobExp = { 0, 255, 1, "classJobId", "ClassJob row ID; nil is your current job.", "integer?", "experience", true },
+    GetClassJobNeededExp = { 0, 255, 1, "classJobId", "ClassJob row ID; nil is your current job.", "integer?", "experience", true },
+    GetClassJobLevel = { 0, 255, 1, "classJobId", "ClassJob row ID; nil is your current job.", "integer?", "level", true },
+    GetDesynthesisLevel = { 0, 255, 8, "classJobId", "Crafting ClassJob row ID.", "number?", "level" },
+    GetAttribute = { 1, 65535, 1, "baseParamRowId", "BaseParam row ID.", "integer?", "value" },
+}
+local jobInputs = { "GetClassJobExp", "GetClassJobNeededExp", "GetClassJobLevel", "GetDesynthesisLevel" }
+local statInputs = { "GetAttribute" }
+local inputSummaries = {
+    GetClassJobExp = "Experience of a job, or of your current job; 0 when the job has no slot.",
+    GetClassJobNeededExp = "Experience a job needs for its next level, or your current job's.",
+    GetClassJobLevel = "Level of a job, or of your current job; 0 when the job has no slot. synced: the synced level.",
+    GetDesynthesisLevel = "Desynthesis level for a crafting ClassJob; nil for other jobs.",
+    GetAttribute = "Current BaseParam value.",
+}
+-- Extra optional parameters shown in a reader's signature.
+local extraParameters = { GetClassJobLevel = ", synced?: boolean" }
+local extraParameterRows = { GetClassJobLevel = row("synced", "boolean?", "True reads the synced level.") }
+local function addInputs(tab, names)
+    for _, name in ipairs(names) do
+        local spec = inputSpecs[name]
+        local optional = spec[8] and "?" or ""
+        local parameters = { row(spec[4], "integer" .. optional, spec[5]) }
+        parameters[#parameters + 1] = extraParameterRows[name]
+        add(tab, name, "Player." .. name .. "(" .. spec[4] .. optional .. ": integer" .. (extraParameters[name] or "") .. "): " .. spec[6],
+            inputSummaries[name], parameters, { row(spec[7], spec[6]) })
+    end
+end
+addInputs("jobs", jobInputs)
+addInputs("stats", statInputs)
+
+add("stats", "GetGrandCompanyRank",
+    "Player.GetGrandCompanyRank(grandCompanyId: integer): integer?",
+    "Rank with one Grand Company.",
+    { row("grandCompanyId", "integer", "1 Maelstrom, 2 Twin Adder, 3 Immortal Flames.") },
+    { row("rank", "integer?") })
+
+local companionFields = {
+    { "EntityId", "integer", "Companion entity ID." },
+    { "CurrentXP", "integer", "Current companion XP." },
+    { "TimeLeft", "number", "Summon time left in seconds." },
+    { "Rank", "integer", "Companion rank." },
+    { "SkillPoints", "integer", "Unspent skill points." },
+    { "DefenderLevel", "integer", "Defender skill level." },
+    { "AttackerLevel", "integer", "Attacker skill level." },
+    { "HealerLevel", "integer", "Healer skill level." },
+    { "ActiveCommand", "integer", "Native companion command ID." },
+    { "Mounted", "boolean", "Player is mounted on the companion." },
+}
+local companion = add("companion", "GetCompanion",
+    "Player.GetCompanion(): Api.Player.Companion?",
+    "Copied companion snapshot.", nil,
+    { row("companion", "Api.Player.Companion?") }, { live = true })
+companion.children = {}
+for _, spec in ipairs(companionFields) do
+    companion.children[#companion.children + 1] = {
+        id = "Player.Companion." .. spec[1], name = spec[1],
+        kind = spec[2] .. " property",
+        signature = "Player.GetCompanion()." .. spec[1] .. ": " .. spec[2] .. "?",
+        summary = spec[3],
+        returns = { row("value", spec[2] .. "?", spec[3]) },
+        liveKey = "player.companion." .. spec[1],
+    }
+end
+
+group.members[#group.members + 1] = {
+    tab = "conditions", id = "Player.HasCondition", name = "HasCondition", kind = "function",
+    signature = "Player.HasCondition(name: Api.PlayerConditionName): boolean?",
+    summary = "One named local-player condition flag.",
+    parameters = { row("name", "Api.PlayerConditionName", "Condition name.") },
+    returns = { row("active", "boolean?", "Nil when the condition flags are unavailable.") },
+    failure = "Raises for an unknown condition name.",
+    action = "hasCondition",
+}
+
+add("commands", "EquipRecommendedGear",
+    "Player.EquipRecommendedGear(): boolean, string",
+    "Start the recommended gear calculation.", nil,
+    { row("submitted", "boolean", "Calculation started."),
+      row("status", "string", "Submitted, Pending while a calculation runs, Unavailable or NativeFault.") },
+    { sideEffect = "Equips gear after the native calculation completes.", command = true })
+
+local gearsets = {
+    tab = "gearsets", id = "Gearsets", name = "Gearsets", kind = "read-only table",
+    signature = "Gearsets: Api.Gearsets", summary = "Saved gearsets for the local player.",
+    children = {},
+}
+group.members[#group.members + 1] = gearsets
+local function addGearset(name, signature, summary, parameters, returns, action, liveKey, effect)
+    gearsets.children[#gearsets.children + 1] = {
+        id = "Gearsets." .. name, name = name, kind = "function",
+        signature = signature, summary = summary, parameters = parameters,
+        returns = returns, action = action, liveKey = liveKey, sideEffect = effect,
+        command = effect ~= nil or nil,
+        role = (liveKey and not parameters) and "values" or nil,
+    }
+end
+local gearsetNumberInput = { row("gearset", "integer", "In-game gearset number, 1 to Gearsets.Capacity.") }
+local gearsetCommandResult = {
+    row("submitted", "boolean", "The game accepted the command."),
+    row("status", "string", "Submitted, Rejected, Unavailable (also an empty slot) or NativeFault."),
+    row("result", "integer?", "Equip: 0 or -1. Update: the gearset number, -1 or -2. Nil for an empty slot."),
+}
+gearsets.children[#gearsets.children + 1] = {
+    id = "Gearsets.Capacity", name = "Capacity", kind = "integer constant",
+    signature = "Gearsets.Capacity: integer", summary = "Number of gearset slots.",
+    liveKey = "gearsets.Capacity",
+}
+gearsets.children[#gearsets.children + 1] = {
+    id = "Gearsets.ItemCount", name = "ItemCount", kind = "integer constant",
+    signature = "Gearsets.ItemCount: integer", summary = "Item positions per gearset.",
+    liveKey = "gearsets.ItemCount",
+}
+addGearset("Get", "Gearsets.Get(gearset: integer): Api.Gearset?",
+    "Reused handle of a saved gearset.", gearsetNumberInput,
+    { row("gearset", "Api.Gearset?", "Nil while the slot is empty or unavailable.") },
+    "gearsetGet", "gearsets.Get")
+addGearset("GetCurrent", "Gearsets.GetCurrent(): Api.Gearset?",
+    "Handle of the equipped gearset.", nil,
+    { row("gearset", "Api.Gearset?", "Nil while no saved gearset is equipped.") },
+    "gearsetCurrent", "gearsets.GetCurrent")
+addGearset("Equip", "Gearsets.Equip(gearset: integer): boolean, string, integer?",
+    "Equip the selected gearset with its linked glamour plate.", gearsetNumberInput, gearsetCommandResult,
+    "gearsetEquip", nil, "Changes equipped items.")
+addGearset("Update", "Gearsets.Update(gearset: integer): boolean, string, integer?",
+    "Save equipped items to the selected gearset.", gearsetNumberInput, gearsetCommandResult,
+    "gearsetUpdate", nil, "Overwrites saved gearset items.")
+
+local gearset = {
+    tab = "gearsets", id = "Gearset", name = "Gearset", kind = "handle",
+    signature = "Gearsets.Get(gearset): Api.Gearset?",
+    summary = "Selected gearset; properties are nil once the slot is empty.", children = {},
+}
+group.members[#group.members + 1] = gearset
+for _, field in ipairs({
+    { "Index", "integer", "In-game gearset number." },
+    { "Name", "string?", "Gearset name." },
+    { "ClassJobId", "integer?", "ClassJob row ID." },
+    { "ItemLevel", "integer?", "Saved item level." },
+}) do
+    gearset.children[#gearset.children + 1] = {
+        id = "Gearset." .. field[1], name = field[1],
+        kind = field[2] .. " property",
+        signature = "gearset." .. field[1] .. ": " .. field[2],
+        summary = field[3], returns = { row("value", field[2], field[3]) },
+        liveKey = "gearset." .. field[1],
+    }
+end
+gearset.children[#gearset.children + 1] = {
+    id = "Gearset.GetItem", name = "GetItem", kind = "function",
+    signature = "gearset:GetItem(position: integer): integer?, boolean?, boolean?, integer?",
+    summary = "Saved item at position 1 (main hand) to Gearsets.ItemCount (soul crystal).",
+    parameters = { row("position", "integer", "Item position, 1 to Gearsets.ItemCount.") },
+    returns = {
+        row("baseId", "integer?", "Base Item ID; 0 for an empty position."),
+        row("hq", "boolean?", "High-quality item."),
+        row("collectable", "boolean?", "Collectable item."),
+        row("encodedId", "integer?", "Saved item ID."),
+    },
+    action = "gearsetItem", liveKey = "gearset.GetItem",
+}
+
+ApiExplorerRegistry.Register(group)
+
+local companyLabels = { "Maelstrom", "Twin Adder", "Immortal Flames" }
+-- App loads after the groups, so its helpers are looked up at call time.
+local function display(value)
+    return App.Display(value)
+end
+
+local function companionText(snapshot)
+    if not snapshot then
+        return "nil"
+    end
+    return "Entity " .. display(snapshot.EntityId) .. ", rank " .. display(snapshot.Rank) ..
+        ", " .. display(snapshot.TimeLeft) .. "s left"
+end
+
+-- The state key of a reader's ID input.
+local function inputKey(action)
+    return "input" .. action
+end
+
+function PlayerApiExplorer.Create(app, state)
+    for action, spec in pairs(inputSpecs) do
+        state[inputKey(action)] = spec[3]
+    end
+    state.synced = false
+    state.conditionIndex = 0
+    state.companyIndex = 1
+    state.nextRefreshAt = 0
+    state.lastResult = ""
+    state.dataAvailable = GameData.IsInitialized()
+    state.gearsetNumber = 1
+    state.gearsetSlot = 1
+    state.gearsetList = nil
+    state.gearsetLabels = {}
+    state.gearsetNote = ""
+    state.nextGearsetListAt = 0
+    state.gearsetNumberChanged = false
+end
+
+function PlayerApiExplorer.Apply(app, state, pending)
+    if pending.gearsetPick ~= nil and state.gearsetList then
+        local gearset = state.gearsetList[pending.gearsetPick + 1]
+        if gearset then
+            pending.gearsetNumber = gearset.Index
+        end
+    end
+    if pending.gearsetNumber ~= nil then
+        state.gearsetNumber = math.max(1, math.min(Gearsets.Capacity, pending.gearsetNumber))
+        state.gearsetNumberChanged = true
+        state.nextRefreshAt = 0
+    end
+    if pending.gearsetSlot ~= nil then
+        state.gearsetSlot = math.max(1, math.min(Gearsets.ItemCount, pending.gearsetSlot))
+        state.nextRefreshAt = 0
+    end
+    if pending.conditionIndex ~= nil then
+        state.conditionIndex = math.max(0, math.min(#conditionNames - 1, pending.conditionIndex))
+    end
+    if pending.companyIndex ~= nil then
+        state.companyIndex = math.max(1, math.min(3, pending.companyIndex))
+    end
+    if pending.synced ~= nil then
+        state.synced = pending.synced and true or false
+    end
+    for action, spec in pairs(inputSpecs) do
+        local value = pending[inputKey(action)]
+        if value ~= nil then
+            state[inputKey(action)] = math.max(spec[1], math.min(spec[2], value))
+        end
+    end
+end
+
+-- Readers whose ID is decorated with the name from its static row.
+local rowSheets = {
+    GetRace = "Race",
+    GetMaxExpansion = "ExVersion", GetGrandCompany = "GrandCompany",
+}
+
+local function readGeneral(app, state, spec)
+    local method = spec[1]
+    local liveKey = "player." .. method
+    if spec[5] and not state.dataAvailable then
+        app.live[liveKey] = "Data unavailable"
+        return
+    end
+    local ok, value = app:CheckedCall("Player", "Player." .. method, Player[method])
+    if not ok then
+        app.live[liveKey] = App.FormatResult(value)
+        return
+    end
+    local result = display(value)
+    local sheet = rowSheets[method]
+    if sheet and value ~= nil and (value ~= 0 or method == "GetMaxExpansion") and state.dataAvailable then
+        local rowOk, data = app:CheckedCall("GameData", "GameData.GetCachedRow", GameData.GetCachedRow, sheet, value)
+        if rowOk and data then
+            local name
+            if method == "GetRace" then
+                name = tostring(data.Masculine) .. " / " .. tostring(data.Feminine)
+            else
+                name = method == "GetGrandCompany" and data.Singular or data.Name
+            end
+            if name and name ~= "" then
+                result = result .. " (" .. name .. ")"
+            end
+        end
+    elseif method == "GetReviveState" and value ~= nil then
+        local nameOk, name = app:CheckedCall("Player", "Player.GetReviveStateName", Player.GetReviveStateName)
+        if nameOk and name and name ~= "" then
+            result = result .. " (" .. name .. ")"
+        end
+    end
+    app.live[liveKey] = result
+end
+
+local function refreshCompanion(app)
+    local ok, snapshot = app:CheckedCall("Player", "Player.GetCompanion", Player.GetCompanion)
+    app.live["player.GetCompanion"] = ok and companionText(snapshot) or App.FormatResult(snapshot)
+    for _, spec in ipairs(companionFields) do
+        local value = ok and snapshot and snapshot[spec[1]] or nil
+        app.live["player.companion." .. spec[1]] = display(value)
+    end
+end
+
+local function gearsetSummary(gearset)
+    if not gearset then return "nil" end
+    return tostring(gearset.Index) .. " - " .. display(gearset.Name)
+end
+
+-- An ID with the name of its static row: "19 (Paladin)".
+local function namedRow(app, state, sheet, id)
+    if type(id) ~= "number" or id == 0 or not state.dataAvailable then
+        return id
+    end
+    local ok, data = app:CheckedCall("GameData", "GameData.GetCachedRow", GameData.GetCachedRow, sheet, id)
+    if ok and data and data.Name and data.Name ~= "" then
+        return tostring(id) .. " (" .. tostring(data.Name) .. ")"
+    end
+    return id
+end
+
+local function itemName(app, state, baseId)
+    if type(baseId) ~= "number" or baseId <= 0 or not state.dataAvailable then
+        return baseId
+    end
+    local ok, name = app:CheckedCall("Player", "Items.GetItemName", Items.GetItemName, baseId)
+    return ok and name and (tostring(baseId) .. " (" .. name .. ")") or baseId
+end
+
+-- Collects the saved gearsets. Handles are reused, so the list stays usable;
+-- a slot that empties later shows nil properties until the next refresh.
+local function loadGearsetList(app, state)
+    local list = {}
+    for number = 1, Gearsets.Capacity do
+        local ok, gearset = app:CheckedCall("Player", "Gearsets.Get", Gearsets.Get, number)
+        if not ok then
+            state.gearsetNote = App.FormatResult(gearset)
+            return false
+        end
+        if gearset then
+            list[#list + 1] = gearset
+        end
+    end
+    state.gearsetList = list
+    state.gearsetLabels = {}
+    for index, gearset in ipairs(list) do
+        state.gearsetLabels[index] = tostring(gearset.Index) .. "  " .. display(gearset.Name)
+    end
+    return true
+end
+
+local function gearsetItemText(app, state, gearset)
+    if not gearset then return "nil" end
+    local ok, baseId, hq, collectable, encodedId = app:CheckedCall("Player",
+        "Gearset.GetItem", gearset.GetItem, gearset, state.gearsetSlot)
+    if not ok then return App.FormatResult(baseId) end
+    if baseId == nil then return "nil" end
+    return tostring(itemName(app, state, baseId)) .. "  HQ=" .. display(hq) .. "  Collectable=" .. display(collectable) ..
+        "  Encoded=" .. tostring(encodedId)
+end
+
+local gearsetFieldNames = { "Index", "Name", "ClassJobId", "ItemLevel" }
+
+local function refreshGearsets(app, state, now)
+    app.live["gearsets.Capacity"] = tostring(Gearsets.Capacity)
+    app.live["gearsets.ItemCount"] = tostring(Gearsets.ItemCount)
+    local currentOk, current = app:CheckedCall("Player", "Gearsets.GetCurrent", Gearsets.GetCurrent)
+    app.live["gearsets.GetCurrent"] = currentOk and gearsetSummary(current) or App.FormatResult(current)
+    if state.gearsetList == nil and now >= state.nextGearsetListAt then
+        local loaded = loadGearsetList(app, state)
+        state.nextGearsetListAt = now + 5000
+        if loaded and not state.gearsetNumberChanged then
+            local first = state.gearsetList[1]
+            if currentOk and current then
+                state.gearsetNumber = current.Index
+            elseif first then
+                state.gearsetNumber = first.Index
+            end
+        end
+    end
+    local ok, gearset = app:CheckedCall("Player", "Gearsets.Get", Gearsets.Get, state.gearsetNumber)
+    state.gearset = ok and gearset or nil
+    app.live["gearsets.Get"] = ok and gearsetSummary(gearset) or App.FormatResult(gearset)
+    if not ok then
+        state.gearsetNote = App.FormatResult(gearset)
+    elseif not gearset then
+        state.gearsetNote = "Gearset " .. tostring(state.gearsetNumber) .. " is empty."
+    elseif state.gearsetList and #state.gearsetList == 0 then
+        state.gearsetNote = "No saved gearsets."
+    else
+        state.gearsetNote = ""
+    end
+    for _, field in ipairs(gearsetFieldNames) do
+        local value = nil
+        if gearset then
+            value = gearset[field]
+        end
+        if field == "ClassJobId" then
+            value = namedRow(app, state, "ClassJob", value)
+        end
+        app.live["gearset." .. field] = display(value)
+    end
+    app.live["gearset.GetItem"] = ok and gearsetItemText(app, state, gearset) or App.FormatResult(gearset)
+end
+
+function PlayerApiExplorer.Refresh(app, state)
+    if app.selectedGroupId ~= "Player" then
+        return
+    end
+    if state.refreshedTab ~= app.selectedTabId then
+        state.refreshedTab = app.selectedTabId
+        state.nextRefreshAt = 0
+    end
+    local now = MonotonicNow()
+    if now < state.nextRefreshAt then
+        return
+    end
+    state.nextRefreshAt = now + 500
+    if not state.dataAvailable then
+        state.dataAvailable = GameData.IsInitialized()
+    end
+    local tab = app.selectedTabId
+    if autoReaders[tab] then
+        for _, spec in ipairs(autoReaders[tab]) do
+            readGeneral(app, state, spec)
+        end
+    elseif tab == "gearsets" then
+        refreshGearsets(app, state, now)
+    elseif tab == "companion" then
+        refreshCompanion(app)
+    end
+end
+
+-- A gearset handle as one row per property.
+local function gearsetResult(app, state, gearset)
+    if not gearset then
+        return app:ReturnsResult("Player", "gearsetGet", nil)
+    end
+    local result = App.TableResult({ "Field", "Value" })
+    for _, field in ipairs(gearsetFieldNames) do
+        local value = gearset[field]
+        if field == "ClassJobId" then
+            value = namedRow(app, state, "ClassJob", value)
+        end
+        App.AddRow(result, field, value)
+    end
+    return result
+end
+
+function PlayerApiExplorer.Execute(app, state, action)
+    if action == "gearsetList" then
+        state.gearsetList = nil
+        state.gearsetLabels = {}
+        state.nextGearsetListAt = 0
+        state.nextRefreshAt = 0
+        loadGearsetList(app, state)
+        return
+    end
+    if action == "gearsetCurrent" or action == "gearsetGet" then
+        local ok, gearset
+        if action == "gearsetCurrent" then
+            ok, gearset = app:CheckedCall("Player", "Gearsets.GetCurrent", Gearsets.GetCurrent)
+        else
+            ok, gearset = app:CheckedCall("Player", "Gearsets.Get", Gearsets.Get, state.gearsetNumber)
+        end
+        state.lastResult = ok and gearsetResult(app, state, gearset) or App.FormatResult(gearset)
+        return
+    end
+    if action == "gearsetEquip" or action == "gearsetUpdate" then
+        local methodName = action == "gearsetEquip" and "Equip" or "Update"
+        local ok, submitted, status, code = app:CheckedCall("Player", "Gearsets." .. methodName,
+            Gearsets[methodName], state.gearsetNumber)
+        state.lastResult = ok and app:ReturnsResult("Player", action, submitted, status, code) or App.FormatResult(submitted)
+        state.gearsetList = nil
+        state.gearsetLabels = {}
+        state.nextGearsetListAt = 0
+        state.nextRefreshAt = 0
+        return
+    end
+    if action == "gearsetItem" then
+        if not state.gearset then
+            state.lastResult = "Gearset " .. tostring(state.gearsetNumber) .. " is empty."
+            return
+        end
+        local ok, baseId, hq, collectable, encodedId = app:CheckedCall("Player",
+            "Gearset.GetItem", state.gearset.GetItem, state.gearset, state.gearsetSlot)
+        state.lastResult = ok and app:ReturnsResult("Player", action, itemName(app, state, baseId), hq, collectable, encodedId) or
+            App.FormatResult(baseId)
+        return
+    end
+
+    if action == "hasCondition" then
+        local name = conditionNames[state.conditionIndex + 1]
+        local ok, value = app:CheckedCall("Player", "Player.HasCondition",
+            Player.HasCondition, name)
+        state.lastResult = ok and app:ReturnsResult("Player", action, value) or App.FormatResult(value)
+        return
+    end
+    if action == "GetGrandCompanyRank" then
+        local ok, value = app:CheckedCall("Player", "Player.GetGrandCompanyRank",
+            Player.GetGrandCompanyRank, state.companyIndex)
+        state.lastResult = ok and app:ReturnsResult("Player", action, value) or App.FormatResult(value)
+        return
+    end
+    if inputSpecs[action] then
+        local ok, value
+        if action == "GetClassJobLevel" then
+            ok, value = app:CheckedCall("Player", "Player." .. action, Player[action], state[inputKey(action)], state.synced)
+        else
+            ok, value = app:CheckedCall("Player", "Player." .. action, Player[action], state[inputKey(action)])
+        end
+        state.lastResult = ok and app:ReturnsResult("Player", action, value) or App.FormatResult(value)
+        return
+    end
+    if action == "GetCompanion" then
+        local ok, snapshot = app:CheckedCall("Player", "Player.GetCompanion", Player.GetCompanion)
+        if not ok then
+            state.lastResult = App.FormatResult(snapshot)
+        elseif not snapshot then
+            state.lastResult = app:ReturnsResult("Player", action, nil)
+        else
+            local result = App.TableResult({ "Field", "Value" })
+            for _, spec in ipairs(companionFields) do
+                App.AddRow(result, spec[1], snapshot[spec[1]])
+            end
+            state.lastResult = result
+        end
+        return
+    end
+    if Player[action] then
+        local ok, value, status = app:CheckedCall("Player", "Player." .. action, Player[action])
+        state.lastResult = ok and app:ReturnsResult("Player", action, value, status) or App.FormatResult(value)
+    end
+end
+
+-- The gearset the Gearsets rows describe, and the inputs of each call.
+local function gearsetPick(state)
+    for index, gearset in ipairs(state.gearsetList or {}) do
+        if gearset.Index == state.gearsetNumber then
+            return index - 1
+        end
+    end
+    return 0
+end
+group.subjects = {
+    gearsets = {
+        { key = "gearsetPick", label = "Gearset", type = "choice", optionsKey = "gearsetLabels", get = gearsetPick,
+            tooltip = "A saved gearset; Get, Equip and Update also take any number" },
+        { key = "gearsetList", label = "Reload gearsets", type = "button", action = "gearsetList" },
+    },
+}
+group.subjectNote = "gearsetNote"
+
+local gearsetInput = { { key = "gearsetNumber", label = "gearset", type = "int", tooltip = "1 to Gearsets.Capacity" } }
+group.inputs = {
+    gearsetGet = gearsetInput,
+    gearsetEquip = gearsetInput,
+    gearsetUpdate = gearsetInput,
+    gearsetItem = { { key = "gearsetSlot", label = "position", type = "int", tooltip = "1 (main hand) to Gearsets.ItemCount" } },
+    hasCondition = { { key = "conditionIndex", label = "name", type = "choice", options = conditionNames } },
+    GetGrandCompanyRank = { { key = "companyIndex", label = "grandCompanyId", type = "choice", options = companyLabels,
+        values = { 1, 2, 3 } } },
+}
+for action, spec in pairs(inputSpecs) do
+    group.inputs[action] = { { key = inputKey(action), label = spec[4], type = "int",
+        tooltip = string.format("%d to %d", spec[1], spec[2]) } }
+end
+table.insert(group.inputs.GetClassJobLevel, { key = "synced", label = "synced", type = "bool" })
+
+group.create = PlayerApiExplorer.Create
+group.apply = PlayerApiExplorer.Apply
+group.refresh = PlayerApiExplorer.Refresh
+group.execute = PlayerApiExplorer.Execute
+end

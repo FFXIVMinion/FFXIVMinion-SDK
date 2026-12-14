@@ -1,0 +1,169 @@
+# GUI (part 2 of 2)
+
+Continues `GUI.md`, which has the orientation and recipes.
+
+## Shown in recipes (continued)
+
+- `GUI.Unindent()`: move content position back to the left, by indent_w, or style.IndentSpacing if indent_w <= 0. See recipe "Organize a window with tabs and trees".
+- `GUI.GetID(stringID)`: calculate unique ID (hash of whole ID stack + given parameter). See recipe "Size, scroll and place a window".
+- `GUI.PopID()`: pop from the ID stack. See recipe "List items in a table with icons and a context menu".
+- `GUI.PushID(stringID)`: push string into the ID stack (will hash string). See recipe "List items in a table with icons and a context menu".
+- `GUI.BulletText(text)`: shortcut for Bullet()+Text(). See recipe "Draw a settings window with common widgets".
+- `GUI.LabelText(label, text)`: display text+label aligned the same way as value+label widgets. See recipe "Draw a settings window with common widgets".
+- `GUI.Text(text)`: formatted text. See recipe "Draw a settings window with common widgets".
+- `GUI.TextColored(colR, colG, colB, colA, text)`: shortcut for PushStyleColor(ImGuiCol_Text, col); Text(fmt, ...); PopStyleColor();. See recipe "Draw a settings window with common widgets".
+- `GUI.TextDisabled(text)`: shortcut for PushStyleColor(ImGuiCol_Text, style.Colors[ImGuiCol_TextDisabled]); Text(fmt, ...); PopStyleColor();. See recipe "Draw a settings window with common widgets".
+- `GUI.TextUnformatted(text)`: raw text without formatting. See recipe "Size, scroll and place a window".
+- `GUI.TextWrapped(text)`: shortcut for PushTextWrapPos(0.0f); Text(fmt, ...); PopTextWrapPos();. See recipe "Draw a settings window with common widgets".
+- `GUI.ArrowButton(stringID, dir)`: square button with an arrow shape. See recipe "Edit numbers, positions and angles".
+- `GUI.Bullet()`: draw a small circle + keep the cursor on the same line. See recipe "Organize a window with tabs and trees".
+- `GUI.Button(label)`: button. See recipe "Draw a settings window with common widgets".
+- `GUI.Checkbox(label, v)`: A checkbox; returns the new value and whether it was clicked this frame. See recipe "Draw a settings window with common widgets".
+- `GUI.InvisibleButton(stringID, sizeX, sizeY)`: flexible button behavior without the visuals, frequently useful to build custom behaviors using the public api (along with IsItemActive, IsItemHovered, etc.). See recipe "Draw a custom switch".
+- `GUI.ProgressBar(fraction)`: A progress bar filled to fraction (0 to 1), with optional size and overlay text. See recipe "Draw a settings window with common widgets".
+- `GUI.RadioButton(label, active)`: use with e.g. if (RadioButton("one", my_value==1)) { my_value = 1; }. See recipe "Draw a settings window with common widgets".
+- `GUI.SmallButton(label)`: button with (FramePadding.y == 0) to easily embed within text. See recipe "Draw a settings window with common widgets".
+- `GUI.BeginCombo(label, previewValue)`: Widgets: Combo Box (Dropdown) - The BeginCombo()/EndCombo() api allows you to manage your contents and selection state however you want it, by creating e.g. See recipe "Confirm with a modal and pick from lists".
+- `GUI.Combo(label, currentItem, items, itemsCount)`: Separate items with \0 within a string, end item-list with \0\0. See recipe "Draw a settings window with common widgets".
+- `GUI.EndCombo()`: only call EndCombo() if BeginCombo() returns true!. See recipe "Confirm with a modal and pick from lists".
+- `GUI.BeginTooltip()`: begin/append a tooltip window. See recipe "Confirm with a modal and pick from lists".
+- `GUI.EndTooltip()`: only call EndTooltip() if BeginTooltip()/BeginItemTooltip() returns true!. See recipe "Confirm with a modal and pick from lists".
+- `GUI.SetTooltip(fmt)`: set a text-only tooltip. See recipe "Draw a settings window with common widgets".
+- `GUI.BeginPopup(str_id)`: return true if the popup is open, and you can start outputting to it. See recipe "Confirm with a modal and pick from lists".
+- `GUI.BeginPopupContextItem()`: open+begin popup when clicked on last item. See recipe "List items in a table with icons and a context menu".
+- `GUI.BeginPopupContextVoid()`: open+begin popup when clicked in void (where there are no windows). See recipe "Confirm with a modal and pick from lists".
+- `GUI.BeginPopupContextWindow()`: open+begin popup when clicked on current window. See recipe "Confirm with a modal and pick from lists".
+- `GUI.BeginPopupModal(name)`: return true if the modal is open, and you can start outputting to it. See recipe "Confirm with a modal and pick from lists".
+- `GUI.CloseCurrentPopup()`: manually close the popup we have begin-ed into. See recipe "Confirm with a modal and pick from lists".
+- `GUI.EndPopup()`: only call EndPopup() if BeginPopupXXX() returns true!. See recipe "Confirm with a modal and pick from lists".
+- `GUI.IsPopupOpen(str_id)`: return true if the popup is open. See recipe "Confirm with a modal and pick from lists".
+- `GUI.OpenPopup(str_id)`: call to mark popup as open (don't call every frame!). See recipe "Confirm with a modal and pick from lists".
+- `GUI.BeginTable(id, columns)`: Tables - Full-featured replacement for old Columns API. - See Demo->Tables for demo code. See recipe "List items in a table with icons and a context menu".
+- `GUI.EndTable()`: only call EndTable() if BeginTable() returns true!. See recipe "List items in a table with icons and a context menu".
+- `GUI.TableHeadersRow()`: submit a row with headers cells based on data provided to TableSetupColumn() + submit context menu. See recipe "List items in a table with icons and a context menu".
+- `GUI.TableNextColumn()`: append into the next column (or first column of next row if currently in last column). See recipe "List items in a table with icons and a context menu".
+- `GUI.TableNextRow()`: append into the first cell of a new row. See recipe "List items in a table with icons and a context menu".
+- `GUI.TableSetColumnIndex(column)`: append into the specified column. See recipe "List items in a table with icons and a context menu".
+- `GUI.TableSetupColumn(label)`: Tables: Headers & Columns declaration - Use TableSetupColumn() to specify label, resizing policy, default width/weight, id, various other flags etc. See recipe "List items in a table with icons and a context menu".
+- `GUI.Columns()`: Legacy Columns API (prefer using Tables!) - You can also use SameLine(pos_x) to mimic simplified columns. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.GetColumnIndex()`: get current column index. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.GetColumnOffset()`: get position of column line (in pixels, from the left side of the contents region). See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.GetColumnWidth()`: get column width (in pixels). pass -1 to use current column. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.GetColumnsCount()`: Number of columns of the current legacy Columns set; 1 outside one. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.NextColumn()`: next column, defaults to current row or next row if the current row is finished. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.SetColumnOffset(column_index, offset_x)`: set position of column line (in pixels, from the left side of the contents region). See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.SetColumnWidth(column_index, width)`: set column width (in pixels). pass -1 to use current column. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.BeginTabBar(str_id)`: create and append into a TabBar. See recipe "Organize a window with tabs and trees".
+- `GUI.BeginTabItem(label)`: create a Tab. See recipe "Organize a window with tabs and trees".
+- `GUI.EndTabBar()`: only call EndTabBar() if BeginTabBar() returns true!. See recipe "Organize a window with tabs and trees".
+- `GUI.EndTabItem()`: only call EndTabItem() if BeginTabItem() returns true!. See recipe "Organize a window with tabs and trees".
+- `GUI.SetTabItemClosed(tab_or_docked_window_label)`: notify TabBar or Docking system of a closed tab/window ahead (useful to reduce visual flicker on reorderable tab bars). See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.DockSpace(id)`: Docking [BETA API] Enable with io.ConfigFlags |= ImGuiConfigFlags_DockingEnable. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.GetWindowDockID()`: Dock node ID of the current window; 0 when it is not docked. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.IsWindowDocked()`: is current window docked into another window?. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.SetNextWindowDockID(dock_id)`: set next window dock id. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.LogButtons()`: helper to display buttons for logging to tty/file/clipboard. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.LogFinish()`: stop logging (close file, etc.). See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.LogText(fmt)`: pass text data straight to log (without being displayed). See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.LogToClipboard()`: start logging to OS clipboard. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.LogToTTY()`: start logging to tty (stdout). See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.PopClipRect()`: Removes the clip rectangle the matching PushClipRect added. See recipe "Draw a custom switch".
+- `GUI.PushClipRect(min_x, min_y, max_x, max_y, intersect_current)`: Clipping - Mouse hovering is affected by ImGui::PushClipRect() calls, unlike direct calls to ImDrawList::PushClipRect() which are render only. See recipe "Draw a custom switch".
+- `GUI.SetItemDefaultFocus()`: make last item the default focused item of of a newly appearing window. See recipe "Confirm with a modal and pick from lists".
+- `GUI.SetKeyboardFocusHere()`: focus keyboard on the next widget. See recipe "Confirm with a modal and pick from lists".
+- `GUI.GetItemRectMax()`: get lower-right bounding rectangle of the last item (screen space). See recipe "Draw a custom switch".
+- `GUI.GetItemRectMin()`: get upper-left bounding rectangle of the last item (screen space). See recipe "Draw a custom switch".
+- `GUI.GetItemRectSize()`: get size of last item. See recipe "Draw a custom switch".
+- `GUI.IsAnyItemActive()`: is any item active?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsAnyItemFocused()`: is any item focused?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsAnyItemHovered()`: is any item hovered?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsItemActivated()`: was the last item just made active (item was previously inactive). See recipe "Edit numbers, positions and angles".
+- `GUI.IsItemActive()`: is the last item active?. See recipe "Draw a custom switch".
+- `GUI.IsItemClicked()`: is the last item hovered and mouse clicked on?. See recipe "Draw a custom switch".
+- `GUI.IsItemDeactivated()`: was the last item just made inactive (item was previously active). See recipe "Edit numbers, positions and angles".
+- `GUI.IsItemDeactivatedAfterEdit()`: was the last item just made inactive and made a value change when it was active?. See recipe "Edit numbers, positions and angles".
+- `GUI.IsItemEdited()`: did the last item modify its underlying value this frame? or was pressed?. See recipe "Edit numbers, positions and angles".
+- `GUI.IsItemFocused()`: is the last item focused for keyboard/gamepad navigation?. See recipe "Edit numbers, positions and angles".
+- `GUI.IsItemHovered()`: is the last item hovered?. See recipe "Draw a settings window with common widgets".
+- `GUI.IsItemToggledOpen()`: was the last item open state toggled? set by TreeNode(). See recipe "Organize a window with tabs and trees".
+- `GUI.IsItemVisible()`: is the last item visible?. See recipe "Edit numbers, positions and angles".
+- `GUI.SetNextItemAllowOverlap()`: allow next item to be overlapped by a subsequent item. See recipe "Size, scroll and place a window".
+- `GUI.GetFrameCount()`: get global imgui frame count. incremented by 1 every frame. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.GetStyleColorName(idx)`: get a string corresponding to the enum value (for display, saving, etc.). See recipe "Color and style widgets".
+- `GUI.GetTime()`: get global imgui time. incremented by io.DeltaTime every frame. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsRectVisible(sizeX, sizeY)`: test if rectangle (of given size, starting from cursor position) is visible / not clipped. See recipe "Size, scroll and place a window".
+- `GUI.ColorConvertHSVtoRGB(h, s, v)`: Converts hue, saturation and value (0 to 1 each) to red, green and blue (0 to 1). See recipe "Color and style widgets".
+- `GUI.ColorConvertRGBtoHSV(r, g, b)`: Converts red, green and blue (0 to 1 each) to hue, saturation and value (0 to 1). See recipe "Color and style widgets".
+- `GUI.IsKeyDown(user_key_index)`: is key being held. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsKeyPressed(user_key_index)`: was key pressed (went from !Down to Down)? if repeat=true, uses io.KeyRepeatDelay / KeyRepeatRate. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsKeyReleased(user_key_index)`: was key released (went from Down to !Down)?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.SetNextFrameWantCaptureKeyboard(want_capture_keyboard_value)`: Override io.WantCaptureKeyboard flag next frame (said flag is left for your application to handle, typically when true it instructs your app to ignore inputs). See recipe "React to keys, the mouse and the clipboard".
+- `GUI.GetMouseCursor()`: get desired mouse cursor shape. See recipe "Draw a custom switch".
+- `GUI.GetMouseDragDelta()`: return the delta from the initial clicking position while the mouse button is pressed or was just released. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.GetMousePos()`: shortcut to ImGui::GetIO().MousePos provided by user, to be consistent with other calls. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.GetMousePosOnOpeningCurrentPopup()`: retrieve mouse position at the time of opening popup we have BeginPopup() into (helper to avoid user backing that value themselves). See recipe "Confirm with a modal and pick from lists".
+- `GUI.IsAnyMouseDown()`: [WILL OBSOLETE] is any mouse button held?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsMouseClicked(button)`: did mouse button clicked?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsMouseDoubleClicked(button)`: did mouse button double-clicked?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsMouseDown(button)`: is mouse button held?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsMouseDragging(button)`: is mouse dragging?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.IsMouseHoveringRect(min_x, min_y, max_x, max_y)`: is mouse hovering given bounding rect (in screen space). See recipe "Draw a custom switch".
+- `GUI.IsMouseReleased(button)`: did mouse button released?. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.ResetMouseDragDelta()`: Restarts the drag distance of a mouse button (default left). See recipe "React to keys, the mouse and the clipboard".
+- `GUI.SetMouseCursor(cursor_type)`: set desired mouse cursor shape. See recipe "Draw a custom switch".
+- `GUI.SetNextFrameWantCaptureMouse(want_capture_mouse)`: Override io.WantCaptureMouse flag next frame (said flag is left for your application to handle, typical when true it instucts your app to ignore inputs). See recipe "React to keys, the mouse and the clipboard".
+- `GUI.GetClipboardText()`: Clipboard Utilities - Also see the LogToClipboard() function to capture GUI into clipboard, or easily output text data to the clipboard. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.SetClipboardText(text)`: Puts text on the Windows clipboard. See recipe "React to keys, the mouse and the clipboard".
+- `GUI.InputDouble(label, v)`: An input field; returns the new value and whether it changed this frame. See recipe "Edit numbers, positions and angles".
+- `GUI.InputFloat(label, v)`: An input field; returns the new value and whether it changed this frame. See recipe "Draw a settings window with common widgets".
+- `GUI.InputFloat2(label, v)`: An input field for 2 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.InputFloat3(label, v)`: An input field for 3 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.InputFloat4(label, v)`: An input field for 4 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.InputInt(label, v)`: An input field; returns the new value and whether it changed this frame. See recipe "Draw a settings window with common widgets".
+- `GUI.InputInt2(label, v)`: An input field for 2 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.InputInt3(label, v)`: An input field for 3 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.InputInt4(label, v)`: An input field for 4 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.InputText(label, text)`: Widgets: Input with Keyboard - If you want to use InputText() with std::string or any custom dynamic string type, see misc/cpp/imgui_stdlib.h and comments in imgui_demo.cpp. See recipe "Draw a settings window with common widgets".
+- `GUI.InputTextWithHint(label, hint, text)`: A text field that shows hint while empty; returns the new text and whether it changed this frame. See recipe "Draw a settings window with common widgets".
+- `GUI.ColorEdit3(label, col)`: Widgets: Color Editor/Picker (tip: the ColorEdit* functions have a little color square that can be left-clicked to open a picker, and right-clicked to open an option menu.) - Note. See recipe "Color and style widgets".
+- `GUI.ColorEdit4(label, col)`: A color editor for a table of 4 components (0 to 1); returns them as a new table and whether they changed. See recipe "Color and style widgets".
+- `GUI.ColorPicker3(label, col)`: A color picker for a table of 3 components (0 to 1); returns them as a new table and whether they changed. See recipe "Color and style widgets".
+- `GUI.ColorPicker4(label, col)`: A color picker for a table of 4 components (0 to 1); returns them as a new table and whether they changed. See recipe "Color and style widgets".
+- `GUI.CollapsingHeader(label)`: if returning 'true' the header is open. See recipe "Draw a settings window with common widgets".
+- `GUI.GetTreeNodeToLabelSpacing()`: horizontal distance preceding label when using TreeNode*() or Bullet() == (g.FontSize + style.FramePadding.x*2) for a regular unframed TreeNode. See recipe "Size, scroll and place a window".
+- `GUI.SetNextItemOpen(is_open)`: set next TreeNode/CollapsingHeader open state. See recipe "Organize a window with tabs and trees".
+- `GUI.TreeNode(label)`: Widgets: Trees - TreeNode functions return true when the node is open, in which case you need to also call TreePop() when you are finished displaying the tree node contents. See recipe "Organize a window with tabs and trees".
+- `GUI.TreeNodeEx(label)`: A tree node with ImGuiTreeNodeFlags; true while open, then call TreePop. See recipe "Organize a window with tabs and trees".
+- `GUI.TreePop()`: ~ Unindent()+PopID(). See recipe "Organize a window with tabs and trees".
+- `GUI.TreePush(str_id)`: ~ Indent()+PushID(). See recipe "Size, scroll and place a window".
+- `GUI.Selectable(label)`: Without `selected`, returns true when the item was clicked. See recipe "Confirm with a modal and pick from lists".
+- `GUI.BeginListBox(label, sizeX, sizeY)`: open a framed scrolling region. See recipe "Confirm with a modal and pick from lists".
+- `GUI.EndListBox()`: only call EndListBox() if BeginListBox() returned true!. See recipe "Confirm with a modal and pick from lists".
+- `GUI.ListBox(label, current_item, items, items_count)`: A list of items_count strings from items; returns the new selected index and whether it changed. See recipe "Confirm with a modal and pick from lists".
+- `GUI.Value(prefix, b)`: Widgets: Value() Helpers. - Those are merely shortcut to calling Text() with a format string. See recipe "Edit numbers, positions and angles".
+- `GUI.BeginMainMenuBar()`: create and append to a full screen menu-bar. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.BeginMenu(label)`: create a sub-menu entry. only call EndMenu() if this returns true!. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.BeginMenuBar()`: append to menu-bar of current window (requires ImGuiWindowFlags_MenuBar flag set on parent window). See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.EndMainMenuBar()`: only call EndMainMenuBar() if BeginMainMenuBar() returns true!. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.EndMenu()`: only call EndMenu() if BeginMenu() returns true!. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.EndMenuBar()`: only call EndMenuBar() if BeginMenuBar() returns true!. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.MenuItem(label)`: return true when activated. See recipe "List items in a table with icons and a context menu".
+- `GUI.DragFloat(label, v)`: If v_min >= v_max we have no bound. See recipe "Edit numbers, positions and angles".
+- `GUI.DragFloat2(label, v)`: A drag field for 2 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.DragFloat3(label, v)`: A drag field for 3 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.DragFloat4(label, v)`: A drag field for 4 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.DragInt(label, v)`: If v_min >= v_max we have no bound. See recipe "Edit numbers, positions and angles".
+- `GUI.DragInt2(label, v)`: A drag field for 2 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.DragInt3(label, v)`: A drag field for 3 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.DragInt4(label, v)`: A drag field for 4 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.SliderAngle(label, v_rad)`: A slider for an angle stored in radians and shown in degrees; returns the new value and whether it changed. See recipe "Edit numbers, positions and angles".
+- `GUI.SliderFloat(label, v, v_min, v_max)`: adjust format to decorate the value with a prefix or a suffix for in-slider labels or unit display. See recipe "Draw a settings window with common widgets".
+- `GUI.SliderFloat2(label, v, v_min, v_max)`: A slider for 2 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.SliderFloat3(label, v, v_min, v_max)`: A slider for 3 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.SliderFloat4(label, v, v_min, v_max)`: A slider for 4 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.SliderInt(label, v, v_min, v_max)`: A slider; returns the new value and whether it changed this frame. See recipe "Draw a settings window with common widgets".
+- `GUI.SliderInt2(label, v, v_min, v_max)`: A slider for 2 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.SliderInt3(label, v, v_min, v_max)`: A slider for 3 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.SliderInt4(label, v, v_min, v_max)`: A slider for 4 values in a table; returns them as a new table and whether they changed. See recipe "Edit numbers, positions and angles".
+- `GUI.VSliderFloat(label, sizeX, sizeY, v, v_min, v_max)`: A vertical slider of the given size; returns the new value and whether it changed. See recipe "Edit numbers, positions and angles".
+- `GUI.VSliderInt(label, sizeX, sizeY, v, v_min, v_max)`: A vertical slider of the given size; returns the new value and whether it changed. See recipe "Edit numbers, positions and angles".

@@ -1,0 +1,4 @@
+[Module]
+Name=SidePanelExample
+Version=1.0.0
+Files=main.lua

@@ -1,0 +1,4 @@
+[Module]
+Name=BotModeExample
+Version=1.0.0
+Files=settings.lua,walk.lua,main.lua

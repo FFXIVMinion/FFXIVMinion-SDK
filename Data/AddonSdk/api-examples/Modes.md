@@ -156,3 +156,7 @@ Modes.Register({
 - `Modes.IsCombatHeld()`: Whether the running mode holds the combat routine (Modes.HoldCombat). See recipe "Read which mode runs and its settings".
 - `Modes.SetTargetHint(target, hint)`: Marks a target for combat: "avoid" (do not attack) or "prefer" (attack first); nil removes the mark. See recipe "Register a bot mode with choices".
 - `Modes.GetTargetHint(target)`: See recipe "Read which mode runs and its settings".
+
+## No example yet
+
+- `Api.Modes.SectionTool.OnClick()`: Runs in the panel's draw, as OnDraw does.

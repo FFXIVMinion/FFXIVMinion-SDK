@@ -2,7 +2,7 @@
 
 Purpose: live behaviour of the Duty Finder, duty routes, enemy and ally detection, fight mechanics and deep dungeons, with what to do through the public API and fight plans.
 
-Observed: 2026-11-04 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change with game patches. Fight plan fields: `MinionCore.md` "Fight plans". Event ranges and teleport boxes: [game-facts-movement.md](game-facts-movement.md).
+Observed: 2026-11-04 to 2026-12-16, game 7.57 to 7.58 (Global). Facts may change with game patches. Fight plan fields: `MinionCore.md` "Fight plans". Event ranges and teleport boxes: [game-facts-movement.md](game-facts-movement.md).
 
 ## Duty Finder
 
@@ -29,9 +29,14 @@ Observed: 2026-11-04 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change
 - A door the navigation reports as closed is not always solid. If the
   objective is plainly reachable and the route says no way, a short
   `Movement.MoveTo` straight at it may pass.
-- In some duties the game loads collision only near the player, so far
-  points read as off the mesh until the character walks closer. Walk toward
-  the target along reachable points; do not rebuild the mesh there.
+- Duties that forbid mounts build their mesh on every entry (about 10 s in one
+  dungeon; larger maps can take longer). Wait until `Navigation.GetState()`
+  reads ready and neither building nor rebuilding before you judge a route.
+- Sections of a duty are often joined only by a barrier that opens or by a
+  teleport box, so a far point can have no route although its floor is in the
+  mesh. Rebuilding the mesh does not help: look for the closed barrier, or walk
+  into the teleport box (`World.GetEventRanges()`). The query's `FindRouteBreak`
+  names where the route ends.
 - Collapsing floors: the game drops the player through tiles by script while
   the collision stays. Stay off tiles that a mechanic opens.
 - Mid-phase, NPCs on both sides can turn untargetable at 1 HP until the player

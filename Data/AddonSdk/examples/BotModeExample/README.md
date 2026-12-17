@@ -10,7 +10,14 @@ it starts and reports what it does. It never fights (`allowsCombat = false`).
   Distance (yalms, 3 to 20), Direction (North, East, South, West). They are
   saved per character and locked while the mode runs. Agents read and change
   them through the mode's published settings.
-- **Status rows**: State and Laps; the bar's drawer shows State.
+- **Status rows**: State and Laps; the bar's drawer shows State. The Laps row
+  has an icon button at its right end that resets the count
+  (`SettingRows.IconButton`).
+- **Tool row**: above the settings, one icon (a map) opens and closes the
+  **Walk points** window (`section.tools` with `panel`); it is lit while the
+  window shows. The window is the addon's own sidebar panel: it is listed
+  under the sidebar's "All windows" and stays off the strip unless the player
+  pins it.
 - **Points on the mesh**: every point is taken from the navigation mesh and
   must be reachable from the start (`SamplePosition` of the controller's
   query). When the wanted direction is not (a wall, a bridge's edge), the
@@ -31,8 +38,9 @@ it starts and reports what it does. It never fights (`allowsCombat = false`).
 4. Press Start. Open ground works best; beside a wall or on a bridge the mode
    picks another direction or a shorter distance.
 
-It needs the API-Lib with `SettingRows`; with an older one the addon does not
-load and the Addons page shows "BotModeExample needs API-Lib's SettingRows".
+It needs the API-Lib with `SettingRows.IconButton`; with an older one the
+addon does not load and the Addons page shows "BotModeExample needs API-Lib's
+SettingRows".
 
 ## What you see
 
@@ -40,6 +48,8 @@ load and the Addons page shows "BotModeExample needs API-Lib's SettingRows".
   first reachable alternative) and back, pausing 2 seconds at each end while
   the switch is on. Laps counts each arrival back at the start.
 - Square: the same distance along four sides, turning right.
+- Walk points: one row per point ("x, y, z"; point 1 is the start), the point
+  walked to in the accent color; "No points yet" before the first walk.
 - State shows "Waiting for navigation" (until the mesh is ready), "Walking to
   point 2", "Pausing at point 2", "Paused" or "Stopped".
 - Nothing reachable nearby: the alert "Walk example: No reachable point near
@@ -55,6 +65,7 @@ load and the Addons page shows "BotModeExample needs API-Lib's SettingRows".
 | --- | --- |
 | `settings.lua` | Per-character values in the addon's LocalDB (`character`, `key`, `value`). |
 | `walk.lua` | The loop: points checked on the mesh, `Navigation.CreateController`, pause, stop. |
-| `main.lua` | `Modes.Register`, `Modes.SetChoices`, the section and its rows, published settings, `OnUnload`. |
+| `points.lua` | The tool window: a sidebar panel drawn in `OnRender`, its rows. |
+| `main.lua` | `Modes.Register`, `Modes.SetChoices`, the section, its tool row and rows, published settings, `OnUnload`. |
 
 Every surface it uses is described in `Data/AddonSdk/MinionCore.md`.

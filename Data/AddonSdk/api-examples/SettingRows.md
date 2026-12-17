@@ -65,6 +65,22 @@ GUI.Text("Yes")
 SettingRows.End()
 ```
 
+### `SettingRows.IconButton(icon, tooltip, lit, enabled)`
+
+One icon button in the free slot at the right end of the row drawn just before, such as "edit this" or "reset".
+
+Notes: Needs API-Lib.
+
+```lua
+local editorOpen = false -- at file level
+-- inside a window:
+local column = SettingRows.Column({ "Route" })
+SettingRows.Status("route", "Route", "Limsa loop", column)
+if SettingRows.IconButton(Icons.Pen, "Edit the route", editorOpen) then
+    editorOpen = not editorOpen
+end
+```
+
 ### `SettingRows.Number(id, label, value, column, minimum, maximum, step, enabled)`
 
 A whole-number row, four frame heights wide.

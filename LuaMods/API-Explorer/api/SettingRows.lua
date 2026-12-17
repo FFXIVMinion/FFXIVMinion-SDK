@@ -101,6 +101,22 @@ changed, speed = SettingRows.Choice("speed", "Speed",
 local column = SettingRows.Column({ "Zone" })
 SettingRows.Status("zone", "Zone", "Limsa Lominsa Lower Decks",
     column, "Where the character stands")]] },
+        { id = "SettingRows.IconButton", name = "IconButton", kind = "function",
+            signature = "SettingRows.IconButton(icon: string, tooltip?: string, lit?: boolean, enabled?: boolean): boolean",
+            summary = "One icon button in the free slot at the right end of the row drawn just before, such as opening that item in an editor. Drawn like the MinionCore panel's icon buttons.",
+            parameters = { row("icon", "string", "One glyph from Icons."),
+                row("tooltip", "string?", "Shown on hover."),
+                row("lit", "boolean?", "Filled while the view it opens shows."), ENABLED },
+            returns = { row("pressed", "boolean", "Clicked this frame (never while disabled).") },
+            failure = "Raises unless a row ended right before it in this window and frame; one button per row.",
+            example = [[
+local editorOpen = false -- at file level
+-- inside a window:
+local column = SettingRows.Column({ "Route" })
+SettingRows.Status("route", "Route", "Limsa loop", column)
+if SettingRows.IconButton(Icons.Pen, "Edit the route", editorOpen) then
+    editorOpen = not editorOpen
+end]] },
     },
 }
 ApiExplorerRegistry.Register(group)
@@ -117,6 +133,10 @@ local function drawSample()
     _, sample.distance = SettingRows.Number("sample.distance", LABELS[2], sample.distance, column, 3, 20)
     _, sample.speed = SettingRows.Choice("sample.speed", LABELS[3], SPEEDS, sample.speed, column)
     SettingRows.Status("sample.status", LABELS[4], sample.pause and "Pauses at each point" or "Walks on", column)
+    -- The status row's icon flips the switch above, lit while it is on.
+    if SettingRows.IconButton(Icons.Pause, "Pause at each point", sample.pause) then
+        sample.pause = not sample.pause
+    end
 end
 
 function group.drawTabPanel(app, state)

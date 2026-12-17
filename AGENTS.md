@@ -321,7 +321,9 @@ launcher without this tool: start at step 1.
    `launchQueued: true`, for example
    `"result": {"success": true, "launchQueued": true, "reason": "poll_launcher_status"}`.
    Even then the game is not ready yet. `result.reason`
-   `otp_required_use_native_home_launch` means the user must use **Home**; any
+   `otp_required_use_native_home_launch` means the user must use **Home**;
+   `minion_not_installed` means the first download on the launcher's
+   **Updater** page has not been installed yet, so launch after it was; any
    other failure reason means no launch was accepted, so report it instead of
    calling the tool again.
 5. **Wait for attachment.** Poll `minion_launcher_status` every few seconds
@@ -332,8 +334,10 @@ launcher without this tool: start at step 1.
    every patch of the update with its `repository`, `version`, `bytes` and
    `state` (`waiting`, `downloading`, `verifying`, `installing`, `done` or
    `failed`). Keep polling and never launch again meanwhile; a failed row's
-   `reason` (such as `game_running` or `disk_full`), `message` and `detail`
-   tell the user what to fix. When the row has `officialLauncherRequired:
+   `reason` (such as `game_running`, `disk_full` or `steam_not_signed_in`),
+   `message` and `detail` tell the user what to fix. An account with `usesSteam`
+   logs in with the user signed in to Steam; for `steam_wrong_account` the user
+   switches the Steam account. When the row has `officialLauncherRequired:
    true`, the launcher cannot update this game: tell the user to update it
    with the official FINAL FANTASY XIV launcher, then launch again. Normal
    accounts attach automatically. For a
@@ -393,8 +397,8 @@ with `region`, the installed `version` and `update`: `unknown`, `current`,
 `available` (with `patches` and `bytes` when known) or `not_updatable` (with
 `reason`; only the official launcher can update it). Korea, Taiwan and China
 are checked in the background. `Global` is checked in the background with a
-login of a saved account without one-time password (at most every 30 minutes,
-not while its game runs), otherwise with the public Thaliak patch tracker, which
+login of a saved account without one-time password or Steam (at most every 30
+minutes, not while its game runs), otherwise with the public Thaliak patch tracker, which
 gives `available` without `patches` and `bytes`. Without either answer it stays
 `unknown`.
 

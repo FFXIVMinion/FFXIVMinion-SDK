@@ -27,6 +27,9 @@ local HEADINGS = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
 local controller = nil
 local points = {}
 local pointCount = 0
+-- One "x, y, z" text per chosen point, made once when the points are chosen,
+-- for the points window.
+local pointTexts = {}
 local choice = nil
 local target = 0
 local laps = 0
@@ -39,13 +42,17 @@ local resumeAt = nil
 local stopNote = nil
 local status = "Stopped"
 
--- Publishes the state for agents (minion_addon_observations) when it changes.
+-- Publishes the state for agents (minion_addon_observations).
+local function publish()
+    Addon.SetState("walk", running and "running" or "stopped", status, { lap = tostring(laps), point = tostring(target) })
+end
+
 local function setStatus(text)
     if text == status then
         return
     end
     status = text
-    Addon.SetState("walk", running and "running" or "stopped", text, { lap = tostring(laps), point = tostring(target) })
+    publish()
 end
 
 -- Ends walking and asks the host to stop the mode; OnStop follows next update.
@@ -105,6 +112,12 @@ local function tryLayout(query, start, heading, distance)
         points[index + 1] = point
     end
     pointCount = #wanted + 1
+    for index = 1, pointCount do
+        pointTexts[index] = string.format("%.1f, %.1f, %.1f", points[index][1], points[index][2], points[index][3])
+    end
+    for index = pointCount + 1, #pointTexts do
+        pointTexts[index] = nil
+    end
     return true
 end
 
@@ -232,4 +245,18 @@ end
 ---@return integer laps
 function Walk.Status()
     return status, laps
+end
+
+---Sets the lap count back to 0; the walk goes on.
+function Walk.ResetLaps()
+    laps = 0
+    publish()
+end
+
+---The points of the current or last walk, for the points window.
+---@return string[] texts "x, y, z" per point; point 1 is the start.
+---@return integer count Points chosen (0 until the walk chose them).
+---@return integer target The point walked to or paused at; 0 when none.
+function Walk.Points()
+    return pointTexts, pointCount, target
 end

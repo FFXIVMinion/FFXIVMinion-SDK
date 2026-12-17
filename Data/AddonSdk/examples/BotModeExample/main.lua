@@ -1,8 +1,10 @@
 -- A custom bot mode in the MinionCore panel: a tile in the mode picker with
 -- two choices, settings drawn in the panel with the built-in row style
--- (SettingRows), saved per character, and published for agents.
+-- (SettingRows), saved per character, and published for agents. Its tool row
+-- opens the points window; the Laps row has an icon button.
 local Settings = BotModeExample.Settings
 local Walk = BotModeExample.Walk
+local Points = BotModeExample.Points
 
 local MODE_ID = "walk"
 -- The host qualifies the mode's ID with the addon's name.
@@ -48,13 +50,18 @@ local function drawSection(view)
     end
     SettingRows.Status("state", LABEL_STATE, status, column)
     SettingRows.Status("laps", LABEL_LAPS, tostring(laps), column)
+    -- One icon in the free slot at the row's right end.
+    if SettingRows.IconButton(Icons.ArrowsRotate, "Reset laps") then
+        Walk.ResetLaps()
+    end
 end
 
 function OnLoad()
-    if not SettingRows then
+    if not (SettingRows and SettingRows.IconButton) then
         error("BotModeExample needs API-Lib's SettingRows; update the client")
     end
     Settings.Open()
+    Points.Register()
     local registered = Modes.Register({
         id = MODE_ID,
         name = "Walk example",
@@ -71,7 +78,12 @@ function OnLoad()
         OnStop = Walk.Stop,
         OnPause = Walk.Pause,
         OnResume = Walk.Resume,
-        section = { title = "Walk example", icon = Icons.PersonRunning, bar = true, OnDraw = drawSection },
+        section = {
+            title = "Walk example", icon = Icons.PersonRunning, bar = true, OnDraw = drawSection,
+            -- The tool row above the section: the host shows or hides the
+            -- addon's own window and lights the icon while it shows.
+            tools = { { icon = Icons.Map, tooltip = "Walk points", panel = Points.PANEL_ID } },
+        },
         -- Published for agents and other addons (Modes.GetSettings / SetSetting).
         settings = {
             { id = "pause", label = LABEL_PAUSE, type = "boolean" },
@@ -105,6 +117,11 @@ function OnUpdate()
     nextCharacterCheck = now + CHARACTER_CHECK_MS
     local player = Entities.GetPlayer()
     Settings.UseCharacter(player and player.ContentId)
+end
+
+-- Drawn updates only: the points window, while it shows.
+function OnRender()
+    Points.Draw()
 end
 
 -- The host drops the mode without calling OnStop when the addon unloads, so

@@ -19,8 +19,8 @@ local group = {
             id = "Modes.Register", name = "Register", kind = "function", action = "register", command = true,
             signature = "Modes.Register(definition: Api.Modes.Definition): boolean",
             summary = "Registers a mode for the MinionCore panel, with its settings and optional section (its own GUI).",
-            sideEffect = "Registers a demo mode that only counts updates; it shows on the mode card. Selected, its section shows under the mode card and in the bar, its button beside the card. It is removed again when you leave this page or the addon unloads.",
-            parameters = { row("definition", "Api.Modes.Definition", "id, name, description, icon, allowsCombat, runsInLobby, callbacks (OnUpdate, OnStart?, OnStop?, OnPause?, OnResume?, OnChoicePicked?(choiceId): only a player's click on a choice tile), settings and section = { title?, icon?, bar?, OnDraw(view), button? = { icon, tooltip?, OnClick() } }.") },
+            sideEffect = "Registers a demo mode that only counts updates; it shows on the mode card. Selected, its section shows under the mode card and in the bar, its button beside the card, and two tools above the section: one runs OnClick, the other is lit while the Explorer window shows (a click hides it). It is removed again when you leave this page or the addon unloads.",
+            parameters = { row("definition", "Api.Modes.Definition", "id, name, description, icon, allowsCombat, runsInLobby, callbacks (OnUpdate, OnStart?, OnStop?, OnPause?, OnResume?, OnChoicePicked?(choiceId): only a player's click on a choice tile), settings and section = { title?, icon?, bar?, OnDraw(view), button? = { icon, tooltip?, OnClick() }, tools? = up to 4 { icon, tooltip?, panel? (a sidebar panel of this addon) or OnClick?() } }.") },
             returns = { row("registered", "boolean", "False when the limit (8 per addon, 32 total) is reached.") },
             failure = "Raises for missing or invalid fields.",
             example = [[
@@ -337,6 +337,11 @@ function ModesApiExplorer.Execute(app, state, action)
                     GUI.TextDisabled(view)
                 end,
                 button = { icon = Icons.Info, tooltip = "The demo's button", OnClick = function() state.lastResult = "The demo's button was clicked." end },
+                -- The tool row above the section: an action, and a window of this addon that the host shows or hides.
+                tools = {
+                    { icon = Icons.Flask, tooltip = "The demo's tool", OnClick = function() state.lastResult = "The demo's tool was clicked." end },
+                    { icon = Icons.Book, tooltip = "API Explorer", panel = app.name },
+                },
             },
             settings = { { id = "enabled", label = "Count updates", type = "boolean" } },
             GetSetting = function() return state.demoEnabled end,

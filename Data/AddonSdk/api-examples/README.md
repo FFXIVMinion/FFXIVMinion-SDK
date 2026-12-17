@@ -62,13 +62,13 @@ by class: call `Api.Navigation.Query:FindPathAsync` as
 | [LocalDB.md](LocalDB.md) | LocalDB is SQLite storage owned by the addon. | 21 | 21 |
 | [GUI.md](GUI.md) | GUI is Dear ImGui 1.91.5 for addon windows. Part 1 of 2: 11 recipes, 20 function examples, 79 functions shown in recipes. | 262 | 262 |
 | [GUI-2.md](GUI-2.md) | Part 2 of 2: 163 functions shown in recipes. |  |  |
-| [Modes.md](Modes.md) | Modes are the bot modes MinionCore runs. | 20 | 20 |
+| [Modes.md](Modes.md) | Modes are the bot modes MinionCore runs. | 21 | 20 |
 | [Modifications.md](Modifications.md) | Modifications change the game on this client. | 13 | 13 |
 | [Overlay.md](Overlay.md) | Overlay draws in the 3D world. | 24 | 24 |
 | [Plans.md](Plans.md) | Plans are MinionCore's fight plans. | 14 | 14 |
 | [QuestModules.md](QuestModules.md) | QuestModules are the quest catalog's module files in four folders. | 11 | 11 |
 | [QuestProfiles.md](QuestProfiles.md) | QuestProfiles are MinionCore's quest profiles. | 10 | 10 |
 | [Routines.md](Routines.md) | Routines are the combat routines MinionCore runs beside the active mode. | 15 | 15 |
-| [SettingRows.md](SettingRows.md) | Settings rows that look like MinionCore's own: a gray bar, the label at the left, the control from one shared column. Draw calls inside a window; no call makes a table. | 7 | 7 |
+| [SettingRows.md](SettingRows.md) | Settings rows that look like MinionCore's own: a gray bar, the label at the left, the control from one shared column. Draw calls inside a window; no call makes a table. | 8 | 8 |
 | [System.md](System.md) | System.Config reads and changes the game's own settings (SystemConfig). | 5 | 5 |
 | [Gearsets.md](Gearsets.md) | Gearsets reads the saved gearsets (name, job, item level and the item in each equipment position) and the equipped one, equips a gearset with its glamour plate, and saves the worn gear into one. | 5 | 5 |

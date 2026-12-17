@@ -32,7 +32,9 @@ Sources: [MinionCore.md](../MinionCore.md) "Premium" and [AGENTS.md](../../../AG
 - Feature IDs: `quests`, `duties`, `deep-dungeon`, `fates`, `level-up`,
   `hunting-log`, `leves`, `societies`, `gc-missions`, `get-items`,
   `retainers`, `workshop`, `ishgard-restoration`, `cosmic-exploration`,
-  `gold-saucer`, `travel`, `assist`, `party-follow`, `community`.
+  `gold-saucer`, `travel`, `assist`, `party-follow`, `community`, and
+  `auto-restart` (the launcher's own restart after a crash or lost
+  connection; nothing for an addon to check).
 - Check the state before offering a button that starts a MinionCore plan.
   For "Get Premium" open the store with `Core.OpenWebsite("store")`.
 - The `plans` surface's `start` and `test` answer `premium` or `off` with

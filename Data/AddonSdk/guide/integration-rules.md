@@ -10,6 +10,8 @@ Sources: the guide blocks of [FFXIVMinion.d.lua](../FFXIVMinion.d.lua) ("Writing
 | --- | --- | --- |
 | A tool to look at or edit something (a list, an editor, a tracker, a calculator) | A sidebar entry (`RegisterSidebarPanel`) that shows and hides one window, drawn in `OnRender` | `examples/SidePanelExample` |
 | Something that runs by itself (a farm loop, an errand, a route, any "do X until Y") | A bot mode: a tile in the MinionCore panel (`Modes.Register`), choices with `Modes.SetChoices`, settings in the mode's section drawn with `SettingRows`, published settings for agents | `examples/BotModeExample`, `MinionCore.md` "Bot modes" |
+| A bigger window that belongs to a mode (an editor, a map, a list of its targets) | A sidebar panel the mode's tool row opens (`section.tools` with `panel`, at most 4 tools); the card's `section.button` for the main one | `examples/BotModeExample` (points window), `MinionCore.md` "Tools" |
+| An action on one settings row ("edit this", "reset", "use my position") | `SettingRows.IconButton` right after that row | `MinionCore.md` "Settings rows" |
 | How the character fights (a rotation, a job's priorities) | A combat routine (`Routines.Register`, Lua or data). Never a mode. | `MinionCore.md` "Combat routines" |
 | A reaction in fights (mitigate, interrupt, heal on a cast or low HP) | An intent answer in the routine, the automated reactions surface (`Routines.CallEngine("automatedReactions", ...)`) or a fight plan (`Plans.Register`) | `MinionCore.md` "Automated reactions", "Fight plans" |
 | A trigger outside combat ("when X is said or appears, do Y") | A `Reactions.Create` engine or `Event.On` handlers inside the addon that owns the feature | SDK "EVENTS"; `api-examples/Reactions.md` |
@@ -28,6 +30,30 @@ One addon owns one feature. Put several related panels or modes in that one
 addon (distinct panel `id`s, up to 8 modes per addon) instead of several
 addons that depend on each other.
 
+A pack for one area of the game (field operations, deep dungeons, treasure
+maps) is one addon that the player runs from the MinionCore panel:
+`MinionCore.md` "One addon, one place". When a developer plans one, suggest
+this shape before writing code: one mode, its activities as choices, settings
+in the section with `SettingRows`, row actions with `SettingRows.IconButton`,
+bigger windows on the tool row, combat as a routine and fight plans. Store
+addons are reviewed against it.
+
+When the addon is meant for the store, also apply `MinionCore.md` "Store
+packs" and tell the developer what follows from it:
+
+- A request that rebuilds MinionCore's shared base (quests and unlocks, Level
+  up, story and normal duties, getting items, retainers, market selling) is
+  not a store pack: say so and offer a plan, task or fight plan instead.
+- A pack that runs unattended or does what a Premium module does is marked
+  "Needs Premium"; say which applies.
+- Prefer plans, tasks, fight plans and data routines on MinionCore's steps;
+  write a mode only for what they cannot do.
+- One product for the whole area, no library product, no dependency on
+  another store product.
+- A game function the API lacks: name it and draft the request for it
+  (what it should return or do, an example call). Do not build the pack
+  around the gap.
+
 ## 2. Look
 
 The user's interface rule: simple and clear. Common flows first, consistent
@@ -42,6 +68,9 @@ alignment, the existing widget style, advanced options only when relevant.
   label list once and pass one `SettingRows.Column(labels)` to every row, so
   labels and controls align in one column.
 - Read-only values use `SettingRows.Status`, not a disabled input.
+- An action that belongs to one row is `SettingRows.IconButton` in that row's
+  free right slot, not a button on a line of its own. A mode's windows open
+  from its tool row (`section.tools`), lit while they show.
 - Sizes from `GUI.GetFrameHeight()` and `GUI.CalcTextSize`, never fixed
   pixels; colors from `GUI.GetStyleColorVec4` (`ImGuiCol.CheckMark` is the
   profile accent) or `IconColors`. Then the window follows font size, UI scale
@@ -120,7 +149,8 @@ alignment, the existing widget style, advanced options only when relevant.
 ## 5. Do not
 
 - Own top-level floating toolbars, always-on windows or windows that open
-  themselves. Windows open from the sidebar or a section button.
+  themselves. A mode's windows open from its tool row (`section.tools`) or
+  card button; other windows from their sidebar entry.
 - Draw into the MinionCore panel, its bar or another mode's section, or read
   MinionCore's globals. Use `Modes`, `Routines` and `Routines.CallEngine`.
 - Replace or copy a built-in module; extend it through plans, tasks, fight

@@ -29,7 +29,10 @@
 ---@class Api.GUI.SidebarPanel
 
 ---Registers the calling addon's sidebar panel. One addon may own several panels
----by passing distinct `id` values.
+---by passing distinct `id` values. A panel is listed under the sidebar's "All
+---windows" and is on the strip only after the player pins it; an addon cannot
+---pin. A bot mode's windows open from its section's tool row
+---(`Api.Modes.SectionTool`, `panel = id`).
 ---@param options Api.GUI.SidebarPanelOptions
 ---@return boolean registered # False when no sidebar exists, the addon name is unavailable, the id is invalid or reserved, or the panel id already belongs to another addon.
 function RegisterSidebarPanel(options) end

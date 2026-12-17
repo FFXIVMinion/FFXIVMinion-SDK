@@ -97,6 +97,9 @@ Observed: 2026-11-03 to 2026-12-09, game 7.57 to 7.58 (Global). Facts may change
   target. Your level is too high."): `World.SetFateLevelSync(fateId, true)`
   when the FATE's `CanLevelSync` holds. This also applies to quest enemies
   that happen to belong to a running FATE.
+- `World.FindLevelZones` knows only FATEs whose spawn was observed, so its
+  `FateIds` are incomplete. Use it to rank zones, never to rule out a FATE;
+  `World.IterateFates()` tells what runs in the current zone.
 
 ## Prerequisites the sheet does not show
 

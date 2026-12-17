@@ -55,6 +55,10 @@ Observed: 2026-10-21 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change
   shows only in `GameGUI.GetErrorText()`. Check the owned count after each
   exchange and stop after a couple of tries that bring nothing; repeating a
   refused purchase every second also loads the server.
+- An exchange offer's `Index` counts the selected tab only; `ShopRow` counts the
+  whole shop, every tab. `Shop.Exchange` takes the item ID and finds the offer
+  itself. If you drive the window by callback instead, its row is the whole-shop
+  position: a tab position asks for a different item.
 - Repair NPCs: `Shop.FindMenders` / `Shop.FindNearestMender`.
 
 ## Market board
@@ -88,6 +92,18 @@ Observed: 2026-10-21 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change
   gloves for a caster.
 - Item-level gates count the item level of worn gear only; wear owned pieces
   before buying.
+- The soul crystal decides the job inside a class; a class weapon never changes
+  it. Moving a sibling job's crystal from `InventoryType.ArmorySoulCrystal` to
+  slot 13 of `InventoryType.EquippedItems` swaps the job directly (Scholar to
+  Summoner); taking the crystal off leaves the class.
+
+## Treasure maps
+
+- Decipher is general action 19 (`Actions.Use(ActionType.GeneralAction, 19)`).
+  Only one deciphered map can be held: while one is, the action just opens that
+  map, and a second use with its windows open is `Rejected`.
+- A timeworn map can be sold on the market board; deciphering turns it into an
+  untradable key item. Decipher only when the player asked for it.
 
 ## Crafting
 

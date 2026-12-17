@@ -101,8 +101,8 @@ targets for the routine. Readers: `Modes.List`, `Modes.GetActive`,
 
 ### The section
 
-`section = { title?, icon?, button?, bar?, OnDraw }`. While the mode is
-chosen, the host draws `OnDraw(view)`:
+`section = { title?, icon?, button?, tools?, bar?, OnDraw }`. While the mode
+is chosen, the host draws `OnDraw(view)`:
 
 | View | Where | Size |
 | --- | --- | --- |
@@ -119,6 +119,38 @@ bar button. No addon draws into the panel, the bar or another mode's section.
 Settings belong in the section, drawn with `SettingRows` (below) so they look
 like MinionCore's own. Save them in your addon's `LocalDB`; the profile holds
 only what the host owns.
+
+### Tools
+
+`tools` is the section's tool row: up to 4 icon buttons that the host draws
+above `OnDraw`, aligned to the right edge, wherever the section shows (panel,
+own window, bar drawer). They open the mode's bigger windows (an editor, a
+map, a list) or run one action.
+
+| Tool field | Meaning |
+| --- | --- |
+| `icon` | One glyph from `Icons`. Required. |
+| `tooltip` | Up to 96 bytes. |
+| `panel` | ID of a sidebar panel this addon registered (`RegisterSidebarPanel`). The host shows or hides it on a click and lights the icon while it shows. Disabled while this addon owns no such panel. |
+| `OnClick` | A function run on a click, like `OnDraw`. An error disables the tool until the mode registers again. |
+
+Each tool has exactly one of `panel` and `OnClick`; bad fields raise. The
+card's `button` stays the mode's main tool (MinionCore's Plan mode opens the
+Task Studio with it); `tools` hold the rest.
+
+```lua
+RegisterSidebarPanel({ id = "MyAddon.map", title = "Farm map", icon = Icons.Map })
+Modes.Register({
+    id = "farm", name = "Farm", OnUpdate = update,
+    section = {
+        OnDraw = drawSection,
+        tools = {
+            { icon = Icons.Map, tooltip = "Farm map", panel = "MyAddon.map" },
+            { icon = Icons.ArrowsRotate, tooltip = "Reset counters", OnClick = resetCounters },
+        },
+    },
+})
+```
 
 ### Choices
 
@@ -202,19 +234,25 @@ allocates a table.
 | `SettingRows.Choice(id, label, items, selected, column, enabled?)` | changed, index | A dropdown of `items` (strings), filling the row. |
 | `SettingRows.Status(id, label, text, column, tooltip?, color?)` | none | A read-only value, cut to fit; the whole text on hover. |
 | `SettingRows.Begin(id, label, column)` | right | A row for your own control: the cursor is where the control starts, `right` its right edge. Draw one control one frame high, then `SettingRows.End()`. Rows do not nest. |
+| `SettingRows.IconButton(icon, tooltip?, lit?, enabled?)` | pressed | One icon in the free slot at the right end of the row drawn just before, such as "edit this" or "reset". Call it right after the row, once; otherwise it raises. `lit` fills it while the view it opens shows. |
 
 `enabled = false` dims a switch and ignores edits. `id` must be unique among
 the rows of one window. Build the `labels` table once, not per frame.
 
 ```lua
-local LABELS = { "Pause at each point", "Distance (yalms)" }
+local LABELS = { "Pause at each point", "Distance (yalms)", "Route" }
 local pause, distance = true, 8
+local routeName, editorOpen = "Limsa loop", false
 
 local function drawSection(view)
     local column = SettingRows.Column(LABELS)
     local changed
     changed, pause = SettingRows.Switch("pause", LABELS[1], pause, column)
     changed, distance = SettingRows.Number("distance", LABELS[2], distance, column, 3, 20)
+    SettingRows.Status("route", LABELS[3], routeName, column)
+    if SettingRows.IconButton(Icons.Pen, "Edit the route", editorOpen) then
+        editorOpen = not editorOpen
+    end
 end
 ```
 
@@ -226,6 +264,67 @@ icon?, sortOrder?, visible? })`, `IsSidebarPanelVisible(id)`,
 `SetSidebarPanelVisible(id, visible)`. See `examples/SidePanelExample` and the
 sidebar section of `FFXIVMinion.GUI.d.lua`. Start, Stop and the choice of mode
 stay in the MinionCore panel.
+
+A registered panel is listed under the sidebar's "All windows". It is on the
+strip only after the player pins it there (an addon cannot pin). A window
+that belongs to a mode opens from the mode's tool row (`section.tools` with
+`panel`), as `examples/BotModeExample` does with its points window.
+
+## One addon, one place
+
+A pack that covers one area of the game is one addon, and the player uses it
+from the MinionCore panel:
+
+| What | Where |
+| --- | --- |
+| Starting it | One mode (`Modes.Register`); its activities are choices (`Modes.SetChoices`), such as one Field Operations mode with Eureka, Bozja and Occult Crescent. Never a Start button of your own. |
+| Its settings | The mode's section, in `SettingRows`; one-off actions on a row with `SettingRows.IconButton`. |
+| Its bigger windows | Sidebar panels opened from the section's tool row (`tools`, at most 4) or the card's `button`. |
+| Combat | A routine (`Routines.Register`), fight plans (`Plans.Register`) and automated reactions, picked in the panel's combat row. |
+| Sequences for plans | Plans and tasks (`QuestProfiles.Register`) built from MinionCore's steps. |
+
+Store addons are reviewed against this table. An addon that opens windows by
+itself, draws its own toolbar, or splits one area of the game into several
+addons that depend on each other is sent back.
+
+## Store packs
+
+Rules for addons sold in the store, on top of the table above.
+
+**What a pack may cover.** MinionCore's shared base stays MinionCore's:
+quests and unlocks, Level up (FATEs, leves, Hunting Log, Grand Company
+missions), story and normal duties, getting items (gathering, crafting,
+buying), retainers and market selling. No store addon replaces or copies
+them, also not with Premium. A pack goes deeper where MinionCore has a basic
+version (Deep Dungeon, fishing, Gold Saucer) or covers what MinionCore does
+not (field operations, relics, Blue Mage, treasure maps, hunts, Island
+Sanctuary, endgame combat, raid tools, PvP).
+
+**When it needs Premium.** A pack that runs unattended, or does what a
+Premium module does, is marked "Needs Premium" (see Premium below). A pack
+the player drives (combat routines, raid tools, PvP) runs on Free.
+
+**How it is packaged.**
+
+1. One product per developer and area of the game: all expansions, all jobs
+   and all activities of that area inside, not one product each.
+2. Content before code. Plans, tasks, fight plans and data routines built on
+   MinionCore's steps run in MinionCore's runner, can stand in the player's
+   own plans, and need Premium through the steps they use. Write your own
+   mode only for what those steps cannot do.
+3. Code is one mode with choices, laid out as in "One addon, one place".
+4. No "core" or library products. Code shared between your packs ships
+   inside each pack. A pack depends only on MinionCore and API-Lib, never on
+   another store product.
+5. Use MinionCore's services instead of your own: travel (`travel` surface),
+   combat through routines, mechanics as fight plans, prerequisites as plans.
+
+**A missing game function.** API-Lib and the native API are maintained for
+every addon. Request a function you need (what it should
+return or do, and how you would call it); it ships with a client update,
+declared in the SDK and shown in the API-Explorer. A general Lua helper over
+the existing API may be sent as a patch for review. Logic for your area stays
+in your pack.
 
 ## Combat routines
 
@@ -556,6 +655,9 @@ No addon can change them. Developer accounts have every feature on.
 | --- |
 | `quests`, `duties`, `deep-dungeon`, `fates`, `level-up`, `hunting-log`, `leves`, `societies`, `gc-missions`, `get-items`, `retainers`, `workshop`, `ishgard-restoration`, `cosmic-exploration`, `gold-saucer`, `travel`, `assist`, `party-follow`, `community` |
 
+The list also holds `auto-restart`, which only the launcher reads: its own
+restart of a crashed game and re-attach after a lost connection.
+
 What this means for an addon:
 
 - **Your own mode, routine, section and settings run on Free.** Neither the
@@ -575,8 +677,10 @@ What this means for an addon:
   the store for "Get Premium".
 - **Store addons marked "Needs Premium"** are delivered only while the account
   has Premium (a subscription or a running Premium trial); without it the
-  addon pauses and the licence stays. An addon that runs unattended is marked
-  so; one the player drives (combat routines, raid tools, PvP) is not.
+  addon pauses and the licence stays. An addon that runs unattended, or does
+  what a Premium module does (such as a deeper Deep Dungeon or fishing pack),
+  is marked so; one the player drives (combat routines, raid tools, PvP) is
+  not. No store addon replaces MinionCore's shared base (see Store packs).
 
 ## Not public
 

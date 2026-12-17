@@ -11086,7 +11086,7 @@ function Navigation.IsReady() end
 ---a target "not on the mesh" may just not be built or connected yet. Plan again
 ---when the revision changes (an edit or a rebuild changed what is reachable).
 ---@return boolean ready # A map of the player's territory exists and its navigation graph is ready. False from a zone change until the zone's mesh is loaded or built, also while the previous zone's map is still loaded.
----@return boolean building # The mesh is being created: a scan, or in a zone without a saved mesh, from the zone change until its new mesh is built and saved.
+---@return boolean building # The mesh is being created: a scan, or from the zone change until the new mesh is built, in a zone without a saved mesh and in every duty that forbids mounts (each entry builds its mesh).
 ---@return boolean rebuilding # Reachability is being rebuilt: changed sectors, an edit that settles, a run that replaces connections, or the connectivity restore right after a map load. A background run that keeps the graph usable does not count.
 ---@return boolean failed # The last connectivity run failed; it runs again after the next edit or Refresh in the navigation editor.
 ---@return number revision # Changes with every change of the navigation graph.
@@ -11604,6 +11604,23 @@ function SettingRows.Choice(id, label, items, selected, column, enabled) end
 ---@param color? integer 0xAARRGGBB for the value. Default: the text color.
 function SettingRows.Status(id, label, text, column, tooltip, color) end
 
+---One icon button in the free slot at the right end of the row drawn just
+---before, such as "edit this" or "reset". Drawn like the MinionCore panel's
+---icon buttons. Raises unless a row ended right before it in this window and
+---frame; one button per row.
+---```lua
+---SettingRows.Status("route", "Route", routeName, column)
+---if SettingRows.IconButton(Icons.Pen, "Edit the route", editorOpen) then
+---    editorOpen = not editorOpen
+---end
+---```
+---@param icon string One glyph from Icons.
+---@param tooltip? string
+---@param lit? boolean Filled while the view it opens shows.
+---@param enabled? boolean False: dimmed, clicks ignored. Default true.
+---@return boolean pressed
+function SettingRows.IconButton(icon, tooltip, lit, enabled) end
+
 ---Short on-screen messages. The user can turn alerts off or move them on the General
 ---page; Show then still returns an ID but nothing is drawn. Alerts belong to the
 ---calling addon and disappear when it unloads.
@@ -11889,8 +11906,12 @@ function Markers.FindSlot(objectId) end
 --     what the host owns (mode, routine per job, toggles, and where each
 --     mode's section shows).
 --   * A bigger tool (an editor, a map) may have its own window with
---     RegisterSidebarPanel, but Start/Stop and the choice of mode stay in
---     MinionCore.
+--     RegisterSidebarPanel, opened from the mode's section.tools; Start/Stop
+--     and the choice of mode stay in MinionCore. One area of the game is one
+--     addon with one mode and its choices (MinionCore.md "One addon, one
+--     place"). Store addons never replace MinionCore's shared base and need
+--     Premium when they run unattended or do what a Premium module does
+--     (MinionCore.md "Store packs").
 --   * Texts: keep English at the call site and add tables per Lang.Get() code
 --     (en, de, fr, es, ru, jp, cn, kr); Lang.GetText(key) returns the native
 --     UI's own translation. Names given to Register are fixed until you
@@ -11906,6 +11927,10 @@ function Markers.FindSlot(objectId) end
 --       holds section.button (such as "open the editor") or, without one, a
 --       button that moves the section into a window of its own; closing the
 --       window brings it back;
+--     * section.tools: up to 4 icon buttons above the section, wherever it
+--       shows. Each opens one of the addon's sidebar panels (panel = id; lit
+--       while it shows) or runs OnClick. A mode's bigger windows open here,
+--       never by themselves;
 --     * in the bar: a small button with section.icon. With section.bar it shows
 --       OnDraw("bar") in the drawer under the bar, where the DPS/HPS meter is
 --       the other view (one at a time); without it the button opens or closes
@@ -12553,6 +12578,7 @@ function QuestModules.GetRevision() end
 ---@field title? string # Window title and bar tooltip, up to 48 bytes. Default: the mode's name.
 ---@field icon? string # One glyph from Icons for the window and bar button. Default: the mode's icon.
 ---@field button? Api.Modes.SectionButton # One icon button beside the mode card, such as opening the mode's editor. Bad fields raise.
+---@field tools? Api.Modes.SectionTool[] # Up to 4 icon buttons in a row above OnDraw, at the right edge, wherever the section shows: the mode's bigger windows (an editor, a map, a list) or one action each. Bad fields raise.
 ---@field bar? boolean # True when OnDraw has a compact "bar" view. Default false: the bar's button opens the window.
 ---@field OnDraw fun(view: "panel"|"window"|"bar") # Draws the content with GUI widgets, never GUI.Begin or GUI.End. "panel": the panel's width (16 frame heights); the host scrolls it at the screen's bottom edge or 28 frame heights. "window": fills the window; scroll your own lists in a child. "bar": compact, at least 15 frame heights wide, scrolled beyond 14 frame heights. An error switches the section off until the mode registers again.
 
@@ -12561,6 +12587,18 @@ function QuestModules.GetRevision() end
 ---@field icon string # One glyph from Icons.
 ---@field tooltip? string # Up to 96 bytes.
 ---@field OnClick fun() # Runs in the panel's draw, as OnDraw does.
+
+---One button of the section's tool row. Exactly one of `panel` and `OnClick`.
+---```lua
+---RegisterSidebarPanel({ id = "MyAddon.map", title = "Farm map", icon = Icons.Map })
+----- in Modes.Register's section:
+---tools = { { icon = Icons.Map, tooltip = "Farm map", panel = "MyAddon.map" } },
+---```
+---@class Api.Modes.SectionTool
+---@field icon string # One glyph from Icons.
+---@field tooltip? string # Up to 96 bytes.
+---@field panel? string # ID of a sidebar panel this addon registered. A click shows or hides it; the icon is lit while it shows and disabled while this addon owns no such panel. The panel stays off the sidebar strip unless the player pins it.
+---@field OnClick? fun() # Runs in the panel's draw, as OnDraw does. An error disables the tool until the mode registers again.
 
 ---One entry a mode offers in the picker (Modes.SetChoices).
 ---@class Api.Modes.Choice

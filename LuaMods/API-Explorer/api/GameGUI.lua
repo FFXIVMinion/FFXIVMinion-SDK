@@ -179,6 +179,10 @@ add("windows", "GameGUI.GetRetainerListings", "GetRetainerListings",
     "The rows of a retainer's open market list, in the list's own order. API-Lib.", indexInput,
     { row("listings", "{ Row, MarketSlot, Name, Quantity }[]?", "MarketSlot 1 to 20, as Market.GetRetainerMarketPrice takes it. Nil while the list is not open.") },
     "getRetainerListings")
+add("windows", "GameGUI.IsRetainerInventoryOpen", "IsRetainerInventoryOpen",
+    "GameGUI.IsRetainerInventoryOpen(index?: integer): boolean",
+    "Whether a retainer's inventory window is open: InventoryRetainer, or InventoryRetainerLarge when the Retainer Inventory Interface setting is Expanded. API-Lib.", nil,
+    { row("open", "boolean", "Either layout.") }, "isRetainerInventoryOpen")
 add("windows", "GameGUI.GetRetainerSell", "GetRetainerSell",
     "GameGUI.GetRetainerSell(index?: integer): Api.GameGUI.RetainerSell?",
     "The listing in the open price window (RetainerSell). API-Lib.", indexInput,
@@ -240,27 +244,51 @@ add("windows", "GameGUI.AdvanceTalk", "AdvanceTalk",
     { row("submitted", "boolean", "Values sent."), row("status", "string", "Submitted, Unavailable or NativeFault.") },
     "advanceTalk").sideEffect = "Shows the next line of the talk."
 add("itemMenu", "GameGUI.AddItemMenuEntry", "AddItemMenuEntry",
-    "GameGUI.AddItemMenuEntry(text: string): integer?",
-    "Add an entry to the item context menu (right-click on a stack); choosing it fires Event.GameGUI.ItemMenuSelected.",
-    { row("text", "string", "Label in the menu, 1 to 64 bytes. {vendor} and {market} show the stack's vendor and after-tax market gil; the entry is left out when that price does not apply, and {market} shows ? while the price is unknown.") },
-    { row("entryId", "integer?", "Entry ID; nil while the menu already holds GameGUI.ItemMenuLimits.Entries entries.") },
-    "addItemMenuEntry").sideEffect = "Adds an \"API-Explorer\" entry until Remove is pressed or this addon unloads; the Event page counts the choices."
+    "GameGUI.AddItemMenuEntry(text: string, callback?: fun(stack: Api.InventorySlot), filter?: Api.GameGUI.ItemMenuFilter): integer?",
+    "Add an entry to the item context menu (right-click on a stack); choosing it calls the callback with the stack and fires Event.GameGUI.ItemMenuSelected.",
+    { row("text", "string", "Label in the menu, 1 to 64 bytes. {vendor} and {market} show the stack's vendor and after-tax market gil; the entry is left out when that price does not apply, and {market} shows ? while the price is unknown."),
+        row("callback", "function?", "Called with the chosen stack on the next update; not called when its slot holds another item by then."),
+        row("filter", "table?", "Show the entry only on stacks that match: ItemIds (base item IDs), ItemUICategories (ItemUICategory row IDs) and IsHQ; every field given must match.") },
+    { row("entryId", "integer?", "Entry ID; nil while this addon has GameGUI.ItemMenuLimits.EntriesPerAddon entries or all addons have Entries.") },
+    "addItemMenuEntry").sideEffect = "Adds an \"API-Explorer\" entry until Remove is pressed or this addon unloads; choosing it shows the stack as the last result."
 add("itemMenu", "GameGUI.RemoveItemMenuEntry", "RemoveItemMenuEntry",
     "GameGUI.RemoveItemMenuEntry(entryId: integer): boolean",
     "Remove an entry this addon added to the item context menu.",
     { row("entryId", "integer", "What GameGUI.AddItemMenuEntry returned.") },
     { row("removed", "boolean", "False for an unknown entry or one of another addon.") },
     "removeItemMenuEntry").sideEffect = "Removes the entry the Add button made."
+add("itemMenu", "GameGUI.AddItemTooltipLine", "AddItemTooltipLine",
+    "GameGUI.AddItemTooltipLine(text: string, filter?: Api.GameGUI.ItemMenuFilter): integer?",
+    "Add a line below the item's description in the game's item tooltip (mouse hover on an item, in the bags and in item lists such as market listings and chat links).",
+    { row("text", "string", "The line, 1 to 64 bytes without control characters. {vendor} and {market} show the hovered stack's vendor and after-tax market gil (one unit outside the bags); the line is left out when that price does not apply, {market} shows ~ before a price older than 14 days and ? while none is known."),
+        row("filter", "table?", "Show the line only on items that match: ItemIds (base item IDs), ItemUICategories (ItemUICategory row IDs) and IsHQ; every field given must match.") },
+    { row("lineId", "integer?", "Line ID; nil while this addon has GameGUI.ItemTooltipLimits.LinesPerAddon lines or all addons have Lines.") },
+    "addItemTooltipLine").sideEffect = "Adds the line \"API-Explorer: {market} gil\" to every item tooltip until Remove is pressed or this addon unloads."
+add("itemMenu", "GameGUI.RemoveItemTooltipLine", "RemoveItemTooltipLine",
+    "GameGUI.RemoveItemTooltipLine(lineId: integer): boolean",
+    "Remove a line this addon added to the item tooltip.",
+    { row("lineId", "integer", "What GameGUI.AddItemTooltipLine returned.") },
+    { row("removed", "boolean", "False for an unknown line or one of another addon.") },
+    "removeItemTooltipLine").sideEffect = "Removes the line the Add button made."
+add("itemMenu", "GameGUI.ItemTooltipLimits", "ItemTooltipLimits",
+    "GameGUI.ItemTooltipLimits: { Lines: integer, LinesPerAddon: integer, TextBytes: integer, FilterValues: integer }",
+    "Limits of GameGUI.AddItemTooltipLine.", nil,
+    { row("Lines", "integer", "Lines of all addons together: 16."), row("LinesPerAddon", "integer", "Lines of one addon: 4."),
+        row("TextBytes", "integer", "Bytes of one line: 64."), row("FilterValues", "integer", "Values of one filter list: 1024.") },
+    "itemTooltipLimits").kind = "property"
 add("itemMenu", "GameGUI.ItemMenuLimits", "ItemMenuLimits",
-    "GameGUI.ItemMenuLimits: { Entries: integer, TextBytes: integer }",
-    "Entries of all addons together, and bytes of one label.", nil,
-    { row("Entries", "integer", "4."), row("TextBytes", "integer", "64.") }, "itemMenuLimits").kind = "property"
+    "GameGUI.ItemMenuLimits: { Entries: integer, EntriesPerAddon: integer, TextBytes: integer, FilterValues: integer }",
+    "Limits of GameGUI.AddItemMenuEntry.", nil,
+    { row("Entries", "integer", "Entries of all addons together: 16."), row("EntriesPerAddon", "integer", "Entries of one addon: 4."),
+        row("TextBytes", "integer", "Bytes of one label: 64."), row("FilterValues", "integer", "Values of one filter list: 1024.") },
+    "itemMenuLimits").kind = "property"
 -- These API-Lib helpers take the window occurrence as their last argument; this
 -- page calls them with the default.
 local windowIndexHelpers = {
     ["GameGUI.ChooseMenuOption"] = true, ["GameGUI.GetQuestRewardChoices"] = true,
     ["GameGUI.GetMenuOptions"] = true, ["GameGUI.AnswerYesNo"] = true, ["GameGUI.AdvanceTalk"] = true,
     ["GameGUI.GetDialogueError"] = true, ["GameGUI.GetNumberRange"] = true, ["GameGUI.IsSkipCutscenePrompt"] = true,
+    ["GameGUI.IsRetainerInventoryOpen"] = true,
 }
 for _, member in ipairs(group.members) do
     if windowIndexHelpers[member.id] then
@@ -339,6 +367,7 @@ local commandIds = {
     ["GameGUI.ClickWindowText"] = true, ["GameGUI.ChooseMenuOption"] = true,
     ["GameGUI.AnswerYesNo"] = true, ["GameGUI.AdvanceTalk"] = true,
     ["GameGUI.AddItemMenuEntry"] = true, ["GameGUI.RemoveItemMenuEntry"] = true,
+    ["GameGUI.AddItemTooltipLine"] = true, ["GameGUI.RemoveItemTooltipLine"] = true,
     ["GameGUI.Monitor.SetCallbacks"] = true, ["GameGUI.Monitor.ClearCallbackHistory"] = true,
     ["GameGUI.ExecuteCommand"] = true, ["GameGUI.ExecuteLocationCommand"] = true,
     ["GameGUI.Monitor.SetCommands"] = true,
@@ -349,7 +378,7 @@ for _, member in ipairs(group.members) do
     elseif member.tab == "commands" then
         -- The "commands" section puts its members into Commands; these are values.
         member.role = "values"
-    elseif member.id == "GameGUI.ItemMenuLimits" then
+    elseif member.id == "GameGUI.ItemMenuLimits" or member.id == "GameGUI.ItemTooltipLimits" then
         member.role = "data"
     end
 end
@@ -1216,7 +1245,13 @@ local windowReaders = {
     end,
     itemMenuLimits = function(app)
         local limits = GameGUI.ItemMenuLimits
-        return app:ReturnsResult("GameGUI", "itemMenuLimits", limits.Entries, limits.TextBytes)
+        return app:ReturnsResult("GameGUI", "itemMenuLimits", limits.Entries, limits.EntriesPerAddon,
+            limits.TextBytes, limits.FilterValues)
+    end,
+    itemTooltipLimits = function(app)
+        local limits = GameGUI.ItemTooltipLimits
+        return app:ReturnsResult("GameGUI", "itemTooltipLimits", limits.Lines, limits.LinesPerAddon,
+            limits.TextBytes, limits.FilterValues)
     end,
 }
 
@@ -1398,6 +1433,8 @@ function GameGuiApiExplorer.Execute(app, state, action)
         returns("GameGUI.GetDialogueError", GameGUI.GetDialogueError)
     elseif action == "isSkipCutscenePrompt" then
         returns("GameGUI.IsSkipCutscenePrompt", GameGUI.IsSkipCutscenePrompt)
+    elseif action == "isRetainerInventoryOpen" then
+        returns("GameGUI.IsRetainerInventoryOpen", GameGUI.IsRetainerInventoryOpen)
     elseif action == "answerYesNo" then
         returns("GameGUI.AnswerYesNo", GameGUI.AnswerYesNo, state.answerYes)
     elseif action == "advanceTalk" then
@@ -1422,7 +1459,10 @@ function GameGuiApiExplorer.Execute(app, state, action)
         state.lastResult = ok and ("Command logging " .. (state.commandMonitorEnabled and "on." or "off.")) or
             App.FormatResult(failure)
     elseif action == "addItemMenuEntry" then
-        local ok, entryId = app:CheckedCall("GameGUI", "GameGUI.AddItemMenuEntry", GameGUI.AddItemMenuEntry, "API-Explorer")
+        local ok, entryId = app:CheckedCall("GameGUI", "GameGUI.AddItemMenuEntry", GameGUI.AddItemMenuEntry, "API-Explorer", function(stack)
+            state.lastResult = ("Chosen: item %d x%d, container %d, slot %d"):format(Inventory.NormalizeItemId(stack.ItemId),
+                stack.Quantity, stack.ContainerType, stack.Slot)
+        end)
         if ok and entryId then
             state.itemMenuEntryId = entryId
         end
@@ -1431,6 +1471,18 @@ function GameGuiApiExplorer.Execute(app, state, action)
         local ok, removed = app:CheckedCall("GameGUI", "GameGUI.RemoveItemMenuEntry", GameGUI.RemoveItemMenuEntry, state.itemMenuEntryId or 0)
         if ok and removed then
             state.itemMenuEntryId = nil
+        end
+        state.lastResult = ok and app:ReturnsResult("GameGUI", action, removed) or App.FormatResult(removed)
+    elseif action == "addItemTooltipLine" then
+        local ok, lineId = app:CheckedCall("GameGUI", "GameGUI.AddItemTooltipLine", GameGUI.AddItemTooltipLine, "API-Explorer: {market} gil")
+        if ok and lineId then
+            state.itemTooltipLineId = lineId
+        end
+        state.lastResult = ok and app:ReturnsResult("GameGUI", action, lineId) or App.FormatResult(lineId)
+    elseif action == "removeItemTooltipLine" then
+        local ok, removed = app:CheckedCall("GameGUI", "GameGUI.RemoveItemTooltipLine", GameGUI.RemoveItemTooltipLine, state.itemTooltipLineId or 0)
+        if ok and removed then
+            state.itemTooltipLineId = nil
         end
         state.lastResult = ok and app:ReturnsResult("GameGUI", action, removed) or App.FormatResult(removed)
     else

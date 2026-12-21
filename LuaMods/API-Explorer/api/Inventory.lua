@@ -322,6 +322,11 @@ add("commands", "Inventory.FindFood", "function", "Inventory.FindFood(classJobId
     { row("classJobId", "integer", "ClassJob row ID; this page uses the player's."), row("keep", "table<integer, boolean>?", "Item IDs never to eat.") },
     { row("slot", "Api.InventorySlot?", "Nil without food."), row("score", "number", "The job's stats from it.") },
     "FindFood")
+add("commands", "Inventory.FindPotion", "function", "Inventory.FindPotion(classJobId: integer, keep?: table<integer, boolean>): Api.InventorySlot?, number",
+    "The medicine in the bags that raises a combat job's main attribute most (a tincture or gemdraught; Medicated, status 49). API-Lib.",
+    { row("classJobId", "integer", "ClassJob row ID; this page uses the player's."), row("keep", "table<integer, boolean>?", "Item IDs never to use.") },
+    { row("slot", "Api.InventorySlot?", "Nil without one."), row("score", "number", "The attribute cap of its bonus.") },
+    "FindPotion")
 add("commands", "Inventory.IsCraftingMaterial", "function", "Inventory.IsCraftingMaterial(itemId: integer): boolean",
     "Whether an item is a recipe's ingredient and not gear.",
     { row("itemId", "integer", "Item row ID.") },
@@ -920,6 +925,12 @@ function InventoryApiExplorer.Execute(app, state, action)
         list("Inventory.FindFood", function()
             local player = Entities.GetPlayer()
             local slot, score = Inventory.FindFood(player and player.ClassJobId or 0)
+            return foundResult(app, action, slot, "score", score)
+        end)
+    elseif action == "FindPotion" then
+        list("Inventory.FindPotion", function()
+            local player = Entities.GetPlayer()
+            local slot, score = Inventory.FindPotion(player and player.ClassJobId or 0)
             return foundResult(app, action, slot, "score", score)
         end)
     elseif action == "IsCraftingMaterial" then

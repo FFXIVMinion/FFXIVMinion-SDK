@@ -7,17 +7,36 @@ local function row(name, valueType, description)
     return { name = name, type = valueType, description = description }
 end
 
+-- QuestProfiles only: how the plan's tile looks in the mode picker.
+local lookParameters = {
+    row("icon", "string?", "One glyph from Icons. Default: MinionCore's plan glyph."),
+    row("iconId", "integer?", "Game icon drawn instead of the glyph, 1 to 1999999."),
+    row("image", "string?", "A PNG file of the addon drawn instead of iconId and the glyph: its path in the addon folder, at most 512 KiB and 128 x 128 pixels, best 64 x 64."),
+    row("color", "string|integer?", "The glyph's color: an IconColors name or 0xAARRGGBB (alpha ignored)."),
+    row("background", "string|integer?", "The tile's fill, as color."),
+    row("group", "string?", "Section heading in the mode picker, up to 32 bytes, shared with modes and plans of the same text. Default: \"Other plans\". \"MinionCore\" raises."),
+}
+
 -- The members of one document group. `name` is the group's table, `folder`
 -- the player's folder next to the client, `kind` the document in words.
-local function documentMembers(name, folder, kind, defaultName, extra)
+-- `inPicker`: its documents are tiles of the mode picker and have a look.
+local function documentMembers(name, folder, kind, defaultName, inPicker, extra)
     local refused = "unknown: no such ID"
+    local registerParameters = {
+        row("id", "string", "Letters, digits, '_', '-', '.', ':' (1 to 64), not starting with \"user:\"."),
+        row("data", "string", "The JSON text."),
+        row("allowCopy", "boolean?", "Lets players copy a published " .. kind .. " with Duplicate."),
+    }
+    for _, parameter in ipairs(inPicker and lookParameters or {}) do
+        registerParameters[#registerParameters + 1] = parameter
+    end
     local members = {
         {
             id = name .. ".List", name = "List", kind = "function", action = "list",
             sideEffect = "Lists every " .. kind .. ".",
             signature = name .. ".List(): Api." .. name .. ".Info[]",
             summary = "Every " .. kind .. " as metadata: ID, owner, origin, source, file and the caller's rights. A new table each call.",
-            returns = { row("list", "table", "Rows of id, owner, origin, source, file, editable, copyable and readable.") },
+            returns = { row("list", "table", "Rows of id, owner, origin, source, file, editable, copyable and readable" .. (inPicker and ", and the look given in Register: icon, group, iconId, image, color and background." or ".")) },
         },
         {
             id = name .. ".GetData", name = "GetData", kind = "function", action = "getData",
@@ -40,16 +59,12 @@ local function documentMembers(name, folder, kind, defaultName, extra)
         },
         {
             id = name .. ".Register", name = "Register", kind = "function", command = true,
-            example = "local first = " .. name .. ".List()[1]\nlocal json = first and " .. name .. ".GetData(first.id)\nif json then\n    " .. name .. ".Register({\n        id = \"myAddon.example\",\n        data = json,\n        allowCopy = true,\n    })\nend",
-            signature = name .. ".Register(definition: { id: string, data: string, allowCopy?: boolean }): boolean",
-            summary = "Registers or replaces one of the caller's " .. kind .. "s. 256 per addon, 512 in all, 256 KiB each.",
-            parameters = {
-                row("id", "string", "Letters, digits, '_', '-', '.', ':' (1 to 64), not starting with \"user:\"."),
-                row("data", "string", "The JSON text."),
-                row("allowCopy", "boolean?", "Lets players copy a published " .. kind .. " with Duplicate."),
-            },
+            example = "local first = " .. name .. ".List()[1]\nlocal json = first and " .. name .. ".GetData(first.id)\nif json then\n    " .. name .. ".Register({\n        id = \"myAddon.example\",\n        data = json,\n        allowCopy = true,\n" .. (inPicker and "        icon = Icons.Route,\n        color = \"green\",\n        group = \"My pack\",\n" or "") .. "    })\nend",
+            signature = name .. (inPicker and ".Register(definition: Api.QuestProfiles.Definition): boolean" or ".Register(definition: { id: string, data: string, allowCopy?: boolean }): boolean"),
+            summary = "Registers or replaces one of the caller's " .. kind .. "s. 1024 per addon, 2048 in all, 256 KiB each.",
+            parameters = registerParameters,
             returns = { row("registered", "boolean", "False when another addon owns the ID or a limit is reached.") },
-            failure = "Raises for an invalid ID or text.",
+            failure = inPicker and "Raises for an invalid ID, text or look." or "Raises for an invalid ID or text.",
         },
         {
             id = name .. ".Unregister", name = "Unregister", kind = "function", command = true,
@@ -111,6 +126,11 @@ local function preview(text)
 end
 
 local infoColumns = { "id", "source", "origin", "owner", "file", "editable", "copyable", "readable" }
+local planColumns = { "id", "source", "origin", "owner", "file", "editable", "copyable", "readable", "group", "iconId", "image", "color", "background" }
+
+local function colorText(color)
+    return color and string.format("0x%08X", color) or nil
+end
 
 -- Live calls of one group: List, GetData, GetRevision, ReloadFiles and, for
 -- Plans, IsSourceWritable. Nothing here writes the player's files.
@@ -138,10 +158,11 @@ local function documentHandlers(name)
                 state.lastResult = App.FormatResult(list)
                 return
             end
-            local result = App.TableResult(infoColumns)
+            local result = App.TableResult(name == "QuestProfiles" and planColumns or infoColumns)
             result.empty = "None."
             for _, info in ipairs(list) do
-                App.AddRow(result, info.id, info.source, info.origin, info.owner, info.file, info.editable, info.copyable, info.readable)
+                App.AddRow(result, info.id, info.source, info.origin, info.owner, info.file, info.editable, info.copyable, info.readable,
+                    info.group, info.iconId, info.image, colorText(info.color), colorText(info.background))
             end
             state.lastResult = result
         elseif action == "getData" then
@@ -231,8 +252,8 @@ for _, kind in ipairs({
         id = kind.name, icon = kind.icon,
         source = "FFXIVMinion.d.lua / " .. kind.name,
         summary = kind.summary,
-        members = kind.name == "Plans" and documentMembers(kind.name, kind.folder, kind.kind, kind.defaultName, planSourceMembers)
-            or documentMembers(kind.name, kind.folder, kind.kind, kind.defaultName),
+        members = kind.name == "Plans" and documentMembers(kind.name, kind.folder, kind.kind, kind.defaultName, false, planSourceMembers)
+            or documentMembers(kind.name, kind.folder, kind.kind, kind.defaultName, true),
         inputs = { getData = { { key = "docId", label = "id", type = "text", hint = "An ID from List; empty: the first readable" } } },
         create = handlers.Create,
         apply = handlers.Apply,

@@ -16,8 +16,10 @@ Sources: the guide blocks of [FFXIVMinion.d.lua](../FFXIVMinion.d.lua) ("Writing
 | A reaction in fights (mitigate, interrupt, heal on a cast or low HP) | An intent answer in the routine, the automated reactions surface (`Routines.CallEngine("automatedReactions", ...)`) or a fight plan (`Plans.Register`) | `MinionCore.md` "Automated reactions", "Fight plans" |
 | A trigger outside combat ("when X is said or appears, do Y") | A `Reactions.Create` engine or `Event.On` handlers inside the addon that owns the feature | SDK "EVENTS"; `api-examples/Reactions.md` |
 | A sequence of game steps the player wants to run from MinionCore | A plan (`QuestProfiles.Register`) or a task file, built from free steps | `MinionCore.md` "Plans and tasks" |
+| Own icons, colors or an own section in the mode picker | The look fields (`icon`, `iconId`, `color`, `background`, `group`) of the mode, its choices and plans; one `group` text for all of a developer's entries | `MinionCore.md` "Look and own section" |
 | A one-off action ("sort my bags now", "copy my position") | A button in the window or mode section the feature already has. Not a new window. | `examples/SidePanelExample` ("Copy position") |
-| An action on one item | An entry in the game's item context menu (`GameGUI.AddItemMenuEntry`, `Event.GameGUI.ItemMenuSelected`) | `api-examples/GameGUI.md` |
+| An action on one item | An entry in the game's item context menu (`GameGUI.AddItemMenuEntry` with a callback; a filter shows it only on the items it is for). At most 4 per addon | `api-examples/GameGUI.md` |
+| A fact about an item (its price, what it is good for) | A line in the game's item tooltip (`GameGUI.AddItemTooltipLine`; `{market}` and `{vendor}` fill in prices, a filter limits it to the items it is for). At most 4 per addon. MinionCore already shows the market and vendor price | `api-examples/GameGUI.md` |
 | Showing something in the world (a range, a spot, a warning) | `Overlay` shapes and `Overlay.Label` | Section 4 below |
 | A message the player must not miss | `Alerts.Show`; sticky (`Alerts.Severity.Error` with `sticky` true) only for real problems, rarely | SDK "SETTINGS AND THE GUI" |
 
@@ -33,7 +35,8 @@ addons that depend on each other.
 A pack for one area of the game (field operations, deep dungeons, treasure
 maps) is one addon that the player runs from the MinionCore panel:
 `MinionCore.md` "One addon, one place". When a developer plans one, suggest
-this shape before writing code: one mode, its activities as choices, settings
+this shape before writing code: one mode, its activities as choices under one
+`group`, settings
 in the section with `SettingRows`, row actions with `SettingRows.IconButton`,
 bigger windows on the tool row, combat as a routine and fight plans. Store
 addons are reviewed against it.
@@ -42,14 +45,19 @@ When the addon is meant for the store, also apply `MinionCore.md` "Store
 packs" and tell the developer what follows from it:
 
 - A request that rebuilds MinionCore's shared base (quests and unlocks, Level
-  up, story and normal duties, getting items, retainers, market selling) is
-  not a store pack: say so and offer a plan, task or fight plan instead.
+  up, story and normal duties, getting items, retainers, market selling,
+  relics, collecting) is not a store pack: say so and offer a plan, task or
+  fight plan instead. The exception is an order tool with large orders and
+  production planning on top of "Get items"; it needs Premium.
 - A pack that runs unattended or does what a Premium module does is marked
   "Needs Premium"; say which applies.
 - Prefer plans, tasks, fight plans and data routines on MinionCore's steps;
   write a mode only for what they cannot do.
 - One product for the whole area, no library product, no dependency on
   another store product.
+- Keep its average below 1 ms per call in normal use (in-game Addons page);
+  review refuses slower addons.
+- A subscription offer runs at least 180 days.
 - A game function the API lacks: name it and draft the request for it
   (what it should return or do, an example call). Do not build the pack
   around the gap.
@@ -77,7 +85,9 @@ alignment, the existing widget style, advanced options only when relevant.
   and language.
 - Glyphs only from `Icons` (sidebar entry, mode tile, choice tiles, section,
   buttons). Pick the plainest match; reuse the same glyph for the same
-  feature everywhere.
+  feature everywhere. A sidebar entry, mode, choice or plan may show a game
+  icon (`iconId`) or your own square PNG (`image`) instead; keep the glyph
+  too, for menus and titles.
 - Windows: a stable ID (`GUI.Begin("Title###<panel id>", true)`), the size
   set once with `GUI.SetNextWindowSize(w, h, ImGuiCond.FirstUseEver)` so the
   player's own size and position win and are kept. Never set position or size

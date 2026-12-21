@@ -118,16 +118,16 @@ local saved, reason =
             summary = "Reserved for MinionCore: the runner of data routines and user files. Other addons get false.",
         },
         {
-            id = "Routines.CallEngine", name = "CallEngine", kind = "function", liveKey = "routines.callEngine", action = "switchLearn", command = true,
+            id = "Routines.CallEngine", name = "CallEngine", kind = "function", liveKey = "routines.callEngine", action = "switchGoSound", command = true,
             example = [[
 local reply, reason = Routines.CallEngine(
     "automatedReactions", { op = "get" })]],
             signature = "Routines.CallEngine(surface: string, request: table): table?, string?, boolean",
             summary = "Asks the combat engine one question of a public surface. Shown: the automated reactions' state; expand the reply below.",
-            sideEffect = "Switches the automated reactions' learning from nearby enemies, with the tokens just read.",
+            sideEffect = "Switches the fight guide's Go-now sound, with the tokens just read.",
             parameters = { row("surface", "string", "automatedReactions, plans, taskCatalog, routines, party, travel or fights (their operations: MinionCore.md beside the SDK)."),
-                row("request", "table", "A plain table: op and its fields. automatedReactions: get, listRules, listDiscoveries, configure, reaction, knowledge, label, forget; "
-                    .. "op label takes one of 13 labels: 9 learned ones and the manual control, protection, recovery and movement. plans: list, get, steps, status, select, start, stop, setSetting, setSwitch, resume, test, open.") },
+                row("request", "table", "A plain table: op and its fields. automatedReactions: get, listRules, configure, reaction. "
+                    .. "plans: list, get, steps, status, select, start, stop, setSetting, setSwitch, resume, test, open.") },
             returns = { row("reply", "table?", "A new table with the engine's answer; ok is false with a reason when the engine refused."),
                 row("reason", "string?", "busy, unknown_surface, invalid_request, unavailable, engine_failed, stale_registration or invalid_reply."),
                 row("invoked", "boolean", "The engine's callback ran.") },
@@ -223,7 +223,7 @@ function RoutinesApiExplorer.Refresh(app, state)
     local callOk, reply, reason, invoked = app:CheckedCall("Routines", "Routines.CallEngine", Routines.CallEngine,
         "automatedReactions", { op = "get" })
     if callOk and reply then
-        app.live["routines.callEngine"] = "learn " .. tostring(reply.learn) .. ", heal below " .. tostring(reply.selfHealBelow)
+        app.live["routines.callEngine"] = "heal below " .. tostring(reply.selfHealBelow) .. "%, mitigate below " .. tostring(reply.mitigationBelow)
             .. "%, revision " .. tostring(reply.revision)
     else
         app.live["routines.callEngine"] = callOk and ("nil, " .. tostring(reason) .. ", invoked " .. tostring(invoked)) or "Unavailable"
@@ -294,7 +294,7 @@ function RoutinesApiExplorer.Execute(app, state, action)
         ok, first, second = app:CheckedCall("Routines", "Routines.Duplicate", Routines.Duplicate, id)
     elseif action == "reload" then
         ok, first = app:CheckedCall("Routines", "Routines.ReloadFiles", Routines.ReloadFiles)
-    elseif action == "switchLearn" then
+    elseif action == "switchGoSound" then
         local readOk, current, reason = app:CheckedCall("Routines", "Routines.CallEngine", Routines.CallEngine, "automatedReactions", { op = "get" })
         if not readOk or not current then
             state.lastResult = App.FormatResult(reason or current)
@@ -303,7 +303,7 @@ function RoutinesApiExplorer.Execute(app, state, action)
         local reply, invoked
         ok, reply, reason, invoked = app:CheckedCall("Routines", "Routines.CallEngine", Routines.CallEngine, "automatedReactions", {
             op = "configure", expectedRegistration = current.registration, expectedRevision = current.revision,
-            set = { learn = not current.learn },
+            set = { goSound = not current.goSound },
         })
         if not ok then
             state.lastResult = App.FormatResult(reply)

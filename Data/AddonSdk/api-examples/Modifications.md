@@ -41,15 +41,16 @@ end
 
 Every modification's current value; nil or false where it is off.
 
-Read-only; needs a character in game. Uses `Modifications.GetCameraZoomLimits`, `Modifications.GetCameraFoV`, `Modifications.GetCameraPitchLimits`, `Modifications.GetMovementSpeed`, `Modifications.GetNoKnockback`, `Modifications.GetNoFloorFall`.
+Read-only; needs a character in game. Uses `Modifications.GetCameraZoomLimits`, `Modifications.GetCameraFoV`, `Modifications.GetCameraPitchLimits`, `Modifications.GetMovementSpeed`, `Modifications.GetNoKnockback`, `Modifications.GetNoFloorFall`, `Modifications.GetNoMisdirection`.
 
 ```lua
 local minZoom, maxZoom = Modifications.GetCameraZoomLimits()
 local minPitch, maxPitch = Modifications.GetCameraPitchLimits()
 local scale, runSpeed = Modifications.GetMovementSpeed()
-log(string.format("Modifications: zoom %s to %s, FoV %s, pitch %s to %s, speed x%.2f (run %s), no knockback %s, no floor fall %s",
+log(string.format("Modifications: zoom %s to %s, FoV %s, pitch %s to %s, speed x%.2f (run %s), no knockback %s, no floor fall %s, no misdirection %s",
     tostring(minZoom), tostring(maxZoom), tostring(Modifications.GetCameraFoV()), tostring(minPitch), tostring(maxPitch),
-    scale, tostring(runSpeed), tostring(Modifications.GetNoKnockback()), tostring(Modifications.GetNoFloorFall())))
+    scale, tostring(runSpeed), tostring(Modifications.GetNoKnockback()), tostring(Modifications.GetNoFloorFall()),
+    tostring(Modifications.GetNoMisdirection())))
 ```
 
 ### Widen the camera
@@ -87,4 +88,9 @@ end
 - `Modifications.SetNoKnockback(enabled)`: Keeps the local player in place on knockbacks, draw-ins and launches into the air. See recipe "Change movement (visible to the server)".
 - `Modifications.GetNoFloorFall()`: See recipe "Read the active modifications".
 - `Modifications.SetNoFloorFall(enabled)`: Keeps the local player standing on floor that a duty opens under it (The Interphos tiles). See recipe "Change movement (visible to the server)".
+- `Modifications.GetNoMisdirection()`: See recipe "Read the active modifications".
 - `Modifications.SetPlayerPosition(x, y, z)`: Moves the local player to a world position in the current zone through the game's GameObject.SetPosition. See recipe "Change movement (visible to the server)".
+
+## No example yet
+
+- `Modifications.SetNoMisdirection(enabled)`: Keeps Temporary Misdirection (and the statuses that share its handler) from stopping the local player's movement and from forcing it along the status heading; the status, its timer and its arrow stay.

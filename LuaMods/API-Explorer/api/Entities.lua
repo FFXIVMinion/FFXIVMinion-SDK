@@ -105,6 +105,7 @@ add(category("Identity", "Name and IDs.", addProperties({}, {
     { "Battalion", "integer?", "Battalion value." },
     { "Role", "integer?", "Role value." },
     { "TransformationId", "integer?", "Transformation ID." },
+    { "ModelId", "integer?", "ModelChara row a character shows; 0 for players and other kinds." },
     { "NameId", "integer?", "BNpcName row ID of a battle NPC; 0 for other kinds." },
     { "OnlineStatus", "integer?", "Online status." },
     { "LayoutId", "integer?", "Layout ID." },
@@ -210,6 +211,10 @@ add(category("Statuses", "Active statuses.", {
     actionMethod("HasStatus", "entity:HasStatus(statusId: integer): boolean?",
         "Has this status ID; nil when unavailable.", "hasStatus",
         statusIdParameter, { { name = "present", type = "boolean?", description = "True if present." } }),
+    actionMethod("GetTimeline", "entity:GetTimeline(slot: integer): integer?, integer?",
+        "The ActionTimeline rows a timeline slot (0 to 13) plays and played last.", "getTimeline",
+        { { name = "slot", type = "integer", description = "0 is the base animation." } },
+        { { name = "playing", type = "integer?", description = "0 while the slot plays nothing." }, { name = "last", type = "integer?", description = "The row it played last." } }),
     actionMethod("GetStatus", "entity:GetStatus(statusId: integer): integer?, integer?, number?, integer?",
         "Status by ID; four values or nil.", "getStatus",
         statusIdParameter, statusTuple),
@@ -232,6 +237,7 @@ local world = addProperties({}, {
     { "FateId", "integer?", "FATE ID." },
     { "EventId", "integer?", "Event handler: EventHandlerContent in the high 16 bits, its row in the low 16; 0 for none." },
     { "EventState", "integer?", "Event state." },
+    { "IsVisible", "boolean?", "The game draws the object." },
     { "TreasureState", "integer?", "Coffer state: 0 unopened, 1 opening, 2 opened, 3 changing, 4 fading out, 5 faded out. Nil for other objects." },
     { "IsOnScreen", "boolean?", "Visible on screen." },
     { "IsValid", "boolean", "The object still exists; the only check for a kept handle, because ObjectId is nil once stale." },
@@ -602,6 +608,10 @@ local function readEntityAction(app, state, action)
     local entity, failure = selectedEntity(app, state)
     if not entity then
         return failure
+    end
+    if action == "getTimeline" then
+        local ok, playing, last = app:CheckedCall("Entities", "Entity.GetTimeline", entity.GetTimeline, entity, 0)
+        return ok and string.format("slot 0: playing %s, last %s", tostring(playing), tostring(last)) or App.FormatResult(playing)
     end
     if action == "hasStatus" then
         local ok, value = app:CheckedCall("Entities", "Entity.HasStatus", entity.HasStatus, entity, state.statusId)

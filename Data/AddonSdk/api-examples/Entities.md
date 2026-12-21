@@ -204,3 +204,7 @@ query:Remove(EntityValue.Distance3D)
 - `Api.EnmityCollection:GetAt(index)`: Returns one enmity entry or two nil values when unavailable or past Count. See recipe "Read the enmity lists".
 - `Entities.Get(objectOrEntityId)`: Looks up the current entity by game object ID or 32-bit entity ID. See recipe "Find a kept entity again on a later update".
 - `Entities.GetPlayer()`: Returns the current local-player entity, or nil when unavailable. See recipe "Count what stands around the player".
+
+## No example yet
+
+- `Api.Entity:GetTimeline(slot)`: The animation a character plays in one of its 14 timeline slots (ActionTimeline row IDs).

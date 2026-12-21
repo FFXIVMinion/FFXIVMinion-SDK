@@ -38,14 +38,14 @@ Continues `GUI.md`, which has the orientation and recipes.
 - `GUI.EndPopup()`: only call EndPopup() if BeginPopupXXX() returns true!. See recipe "Confirm with a modal and pick from lists".
 - `GUI.IsPopupOpen(str_id)`: return true if the popup is open. See recipe "Confirm with a modal and pick from lists".
 - `GUI.OpenPopup(str_id)`: call to mark popup as open (don't call every frame!). See recipe "Confirm with a modal and pick from lists".
-- `GUI.BeginTable(id, columns)`: Tables - Full-featured replacement for old Columns API. - See Demo->Tables for demo code. See recipe "List items in a table with icons and a context menu".
+- `GUI.BeginTable(id, columns)`: Tables - Full-featured replacement for old Columns API. - See Demo->Tables for demo code. columns is 1 to 511; a table begun again in the same frame with the same id keeps its count. See recipe "List items in a table with icons and a context menu".
 - `GUI.EndTable()`: only call EndTable() if BeginTable() returns true!. See recipe "List items in a table with icons and a context menu".
 - `GUI.TableHeadersRow()`: submit a row with headers cells based on data provided to TableSetupColumn() + submit context menu. See recipe "List items in a table with icons and a context menu".
 - `GUI.TableNextColumn()`: append into the next column (or first column of next row if currently in last column). See recipe "List items in a table with icons and a context menu".
 - `GUI.TableNextRow()`: append into the first cell of a new row. See recipe "List items in a table with icons and a context menu".
-- `GUI.TableSetColumnIndex(column)`: append into the specified column. See recipe "List items in a table with icons and a context menu".
+- `GUI.TableSetColumnIndex(column)`: append into the specified column (0 to the table's column count - 1). See recipe "List items in a table with icons and a context menu".
 - `GUI.TableSetupColumn(label)`: Tables: Headers & Columns declaration - Use TableSetupColumn() to specify label, resizing policy, default width/weight, id, various other flags etc. See recipe "List items in a table with icons and a context menu".
-- `GUI.Columns()`: Legacy Columns API (prefer using Tables!) - You can also use SameLine(pos_x) to mimic simplified columns. See recipe "Add a menu bar, legacy columns and docking".
+- `GUI.Columns()`: Legacy Columns API (prefer using Tables!) - You can also use SameLine(pos_x) to mimic simplified columns. count is 1 to 64. See recipe "Add a menu bar, legacy columns and docking".
 - `GUI.GetColumnIndex()`: get current column index. See recipe "Add a menu bar, legacy columns and docking".
 - `GUI.GetColumnOffset()`: get position of column line (in pixels, from the left side of the contents region). See recipe "Add a menu bar, legacy columns and docking".
 - `GUI.GetColumnWidth()`: get column width (in pixels). pass -1 to use current column. See recipe "Add a menu bar, legacy columns and docking".
@@ -139,7 +139,7 @@ Continues `GUI.md`, which has the orientation and recipes.
 - `GUI.Selectable(label)`: Without `selected`, returns true when the item was clicked. See recipe "Confirm with a modal and pick from lists".
 - `GUI.BeginListBox(label, sizeX, sizeY)`: open a framed scrolling region. See recipe "Confirm with a modal and pick from lists".
 - `GUI.EndListBox()`: only call EndListBox() if BeginListBox() returned true!. See recipe "Confirm with a modal and pick from lists".
-- `GUI.ListBox(label, current_item, items, items_count)`: A list of items_count strings from items; returns the new selected index and whether it changed. See recipe "Confirm with a modal and pick from lists".
+- `GUI.ListBox(label, current_item, items, items_count)`: A list of items_count strings from items; returns the new selected index and whether it changed. items_count above #items shows #items entries; a negative count raises an error. See recipe "Confirm with a modal and pick from lists".
 - `GUI.Value(prefix, b)`: Widgets: Value() Helpers. - Those are merely shortcut to calling Text() with a format string. See recipe "Edit numbers, positions and angles".
 - `GUI.BeginMainMenuBar()`: create and append to a full screen menu-bar. See recipe "Add a menu bar, legacy columns and docking".
 - `GUI.BeginMenu(label)`: create a sub-menu entry. only call EndMenu() if this returns true!. See recipe "Add a menu bar, legacy columns and docking".

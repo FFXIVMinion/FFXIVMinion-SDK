@@ -3,8 +3,9 @@
 A custom bot mode in the MinionCore panel. It walks between points near where
 it starts and reports what it does. It never fights (`allowsCombat = false`).
 
-- **Picker tile** "Walk example" with two choices: **Back and forth** (to one
-  point and back) and **Square** (around four corners).
+- **Own section in the picker** (`group`), "Walk example", with two choices:
+  **Back and forth** (to one point and back, green glyph) and **Square**
+  (around four corners, blue glyph).
 - **Settings** in the panel under the mode card, in the same rows as
   MinionCore's own (`SettingRows` from API-Lib): Pause at each point (switch),
   Distance (yalms, 3 to 20), Direction (North, East, South, West). They are

@@ -32,6 +32,34 @@ log(string.format("Quest profiles: %d profiles (%d readable), revision %d; %s", 
     QuestProfiles.GetRevision(), sample))
 ```
 
+### Register a plan under your own heading
+
+A plan whose tile has its own glyph, colors and section in the mode picker; removed on unload.
+
+Changes game state. Uses `QuestProfiles.Register`, `QuestProfiles.Unregister`.
+
+```lua
+local PLAN = "MyAddon.walk"
+
+function OnLoad()
+    local registered = QuestProfiles.Register({
+        id = PLAN,
+        data = [[
+{ "schema": 2, "id": "MyAddon.walk", "name": "Walk demo",
+  "parts": [ { "id": "walk", "title": "Walk and wait",
+    "steps": [ { "id": "rest", "action": "wait", "seconds": 5 } ] } ] }
+]],
+        icon = Icons.Route, color = "green", background = 0xFF1F2D24,
+        group = "My pack", -- modes and choices with this group stand in the same section
+    })
+    log("Walk demo registered: " .. tostring(registered)) -- false: another addon owns the ID, or a limit
+end
+
+function OnUnload()
+    QuestProfiles.Unregister(PLAN)
+end
+```
+
 ### Reload edited profile files
 
 A function to call after the player changed profile files outside the game.
@@ -88,6 +116,9 @@ if json then
         id = "myAddon.example",
         data = json,
         allowCopy = true,
+        icon = Icons.Route,
+        color = "green",
+        group = "My pack",
     })
 end
 ```

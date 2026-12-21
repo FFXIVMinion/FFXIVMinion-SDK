@@ -4,8 +4,8 @@ Target reads and sets the player's targets (hard, soft, focus, mouse-over) and i
 with objects: talking to an NPC, opening a gathering point, using an aetheryte. Most tasks
 start with `Target.Get`, `Target.Set` and `Target.Interact`; find the object first with
 `Entities.CreateQuery` and `Entities.Iterate`. Needs a character in game. Interact on
-foot, within reach and not in an event; it may answer Turning or NotReady, which means
-call again on a later update.
+foot and not in an event; it may answer Turning or NotReady, which means call again on a
+later update, or OutOfRange, which means walk closer first.
 
 Parameters, returns and failures: the declarations in `../FFXIVMinion.d.lua` and
 `../FFXIVMinion.GUI.d.lua`. Risky recipes are functions you call yourself.
@@ -29,7 +29,7 @@ log(string.format("Targets: target %s, soft %s, focus %s; mouse over %s, namepla
 
 ### Talk to an NPC
 
-Interact with an NPC by object ID, on foot and within reach; Turning and NotReady mean the game is not done yet, so call again.
+Interact with an NPC by object ID, on foot; Turning and NotReady mean the game is not done yet, so call again, and OutOfRange means walk closer.
 
 Changes game state. Uses `Target.Interact`, `Entities.Get`, `Player.HasCondition`.
 
@@ -51,9 +51,9 @@ local function TalkStep(npcObjectId)
         return nil -- the player turns toward it or the game is busy; call again
     end
     if not submitted then
-        return false, status -- Rejected: out of reach or not in sight
+        return false, status -- OutOfRange: walk closer; Rejected: the game started nothing
     end
-    return nil -- wait until the event condition shows
+    return nil -- started: Player.GetInteractionState() is "Starting", then "Running"
 end
 ```
 
@@ -104,3 +104,7 @@ end
 - `Target.Clear()`: Clears your target. See recipe "Target the nearest NPC with a name".
 - `Target.Set(target, requireOnScreen, requireOnScreenOrLineOfSight)`: Sets your target. See recipe "Target the nearest NPC with a name".
 - `Target.Interact(target, checkLineOfSight)`: Interacts with an object. See recipe "Talk to an NPC".
+
+## No example yet
+
+- `Target.IsInInteractRange(target)`: Whether the game's own range check lets the player interact with an object from where the player stands: the check Target.Interact applies first, alone.

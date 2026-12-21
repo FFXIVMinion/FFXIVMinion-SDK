@@ -62,16 +62,28 @@ local group = {
         {
             id = "Target.Interact", name = "Interact", kind = "function", action = "interact", command = true,
             signature = "Target.Interact(target: Api.Entity|integer, checkLineOfSight?: boolean): boolean, string",
-            summary = "Interact with an object; it becomes the target first, as with the game's own input. With the sight check, an object off screen is first brought into view: the player and camera turn toward it and the call reports Turning; call again. While you jump, mount, dismount or change zones nothing is sent and it reports NotReady; call again.",
+            summary = "Interact with an object; it becomes the target first, as with the game's own input. With the sight check, an object off screen is first brought into view: the player and camera turn toward it and the call reports Turning; call again. While you jump, mount, dismount or change zones nothing is sent and it reports NotReady; call again. When the game's own range test fails from where you stand, nothing is sent and it reports OutOfRange; walk closer. Rejected: the game started nothing (it cannot see the target, you fly or dive). Submitted means the game started the interaction; follow it with Player.GetInteractionState.",
             parameters = {
                 { name = "target", type = "Api.Entity|integer", description = "Entity or object ID." },
                 { name = "checkLineOfSight", type = "boolean?", description = "Check line of sight; default true." },
             },
             returns = {
-                { name = "submitted", type = "boolean", description = "True if accepted." },
-                { name = "status", type = "string", description = "Submitted, Rejected, Unavailable, NativeFault, Turning or NotReady." },
+                { name = "submitted", type = "boolean", description = "True if the game started the interaction." },
+                { name = "status", type = "string", description = "Submitted, Rejected, Unavailable, NativeFault, Turning, NotReady or OutOfRange." },
             },
             failure = "Raises for an invalid target or option.",
+        },
+        {
+            id = "Target.IsInInteractRange", name = "IsInInteractRange", kind = "function", action = "inRange",
+            signature = "Target.IsInInteractRange(target: Api.Entity|integer): boolean?",
+            summary = "Whether the game's own range check lets you interact with an object from where you stand: the gap between the two hitbox edges, not the distance to its centre. Nothing is targeted or sent. Use it to decide when a walk to an NPC or object may stop.",
+            parameters = {
+                { name = "target", type = "Api.Entity|integer", description = "Entity or object ID." },
+            },
+            returns = {
+                { name = "inRange", type = "boolean?", description = "nil for an object the game does not range-test (a treasure coffer, an enemy) or that is gone." },
+            },
+            failure = "Raises for an invalid target.",
         },
         {
             id = "Target.Set", name = "Set", kind = "function", action = "set", command = true,
@@ -154,6 +166,15 @@ function TargetApiExplorer.Execute(app, state, action)
         return
     elseif action == "clear" then
         ok, submitted, status = app:CheckedCall("Target", "Target.Clear", Target.Clear)
+    elseif action == "inRange" then
+        local id = validId(state.idText)
+        if not id then
+            state.lastResult = "Enter an object ID."
+            return
+        end
+        local rangeOk, inRange = app:CheckedCall("Target", "Target.IsInInteractRange", Target.IsInInteractRange, id)
+        state.lastResult = rangeOk and ("In interaction range: " .. tostring(inRange)) or App.FormatResult(inRange)
+        return
     elseif action == "set" or action == "interact" then
         local id = validId(state.idText)
         if not id then
@@ -189,6 +210,10 @@ group.inputs = {
         targetInputs[1],
         targetInputs[2],
         { key = "checkLineOfSight", label = "checkLineOfSight", type = "bool" },
+    },
+    inRange = {
+        targetInputs[1],
+        targetInputs[2],
     },
 }
 

@@ -11,6 +11,10 @@
 -- with bit.bor; the non-flag tables are single choices. Style push calls are a
 -- stack: every Push* needs its matching Pop*, and an unbalanced stack corrupts
 -- every later widget in the frame.
+--
+-- Enum, index, count and flag arguments are checked before ImGui runs: a value
+-- outside its enum, a count past the stack or table, or a flag combination ImGui
+-- forbids raises a Lua error that names the function and the allowed values.
 
 ---Options accepted by RegisterSidebarPanel. Every field is optional; an absent
 ---field keeps the default listed here.
@@ -18,7 +22,10 @@
 ---@field id? string # Panel identity. Defaults to the addon name, which is also the sidebar entry the addon owns. IDs starting with "__" are reserved for built-in windows.
 ---@field title? string # Sidebar entry label. Defaults to the addon name.
 ---@field tooltip? string # Hover text. Defaults to the addon name. A first line equal to the title is not repeated.
----@field icon? string # Glyph from Icons used as the entry icon. Without one the entry shows the first letters of the title on a colored tile.
+---@field icon? string # Glyph from Icons used as the entry icon, also in menus. Without any picture the entry shows the first letters of the title on a colored tile.
+---@field iconId? integer # Game icon drawn instead of the glyph on the strip and in the Window Manager, 1 to 1999999. The glyph shows while it loads. Bad values raise.
+---@field image? string # A PNG file of the addon drawn instead of `iconId` and the glyph, as in Api.Modes.Look: its path in the addon folder, at most 512 KiB and 128 x 128 pixels, best 64 x 64. A missing, bad or too large file raises.
+---@field color? string|integer # The glyph's color: an IconColors name ("teal") or 0xAARRGGBB, alpha ignored. Does not change a game icon or an image. Bad values raise.
 ---@field sortOrder? integer # Order in the All windows list. Defaults to 0. The user orders pinned entries on the strip.
 ---@field visible? boolean # Show the panel immediately. Defaults to false.
 
@@ -133,13 +140,14 @@ GUI = {}
 
 ---Style-variable indices accepted by PushStyleVar and PopStyleVar. Scalar
 ---variables take one value and the two-component ones take two; the wrong
----variant makes the host assert.
+---variant raises an error.
 ---@param index integer # A value from ImGuiStyleVar.
 ---@param value number # Scalar style variable, or the x component of a two-component one.
 ---@overload fun(index: integer, valueX: number, valueY: number)
 function GUI.PushStyleVar(index, value) end
 
----Pops pushed style variables. Every PushStyleVar needs a matching pop.
+---Pops pushed style variables. Every PushStyleVar needs a matching pop. A
+---count above the number pushed raises an error.
 ---@overload fun(count: integer)
 function GUI.PopStyleVar() end
 
@@ -634,7 +642,8 @@ function GUI.GetStyleColorVec4(idx) end
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::PopFont`; see the upstream documentation for the full semantics.
 function GUI.PopFont() end
 
----Removes the last style color (or count colors) PushStyleColor added.
+---Removes the last style color (or count colors) PushStyleColor added. A count
+---above the number pushed raises an error.
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::PopStyleColor`; see the upstream documentation for the full semantics.
 ---@overload fun(count: integer)
@@ -975,7 +984,8 @@ function GUI.SmallButton(label) end
 ---@overload fun(label: string, previewValue: string, flags: integer): boolean
 function GUI.BeginCombo(label, previewValue) end
 
----Separate items with \0 within a string, end item-list with \0\0.
+---Separate items with \0 within a string, end item-list with \0\0. With a table,
+---itemsCount above #items shows #items entries; a negative count raises an error.
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::Combo`; see the upstream documentation for the full semantics.
 ---@param label string
@@ -1083,6 +1093,7 @@ function GUI.OpenPopup(str_id) end
 -- Tables
 
 ---Tables - Full-featured replacement for old Columns API. - See Demo->Tables for demo code.
+---columns is 1 to 511; a table begun again in the same frame with the same id keeps its count.
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::BeginTable`; see the upstream documentation for the full semantics.
 ---@param id string
@@ -1112,7 +1123,7 @@ function GUI.TableNextColumn() end
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::TableNextRow`; see the upstream documentation for the full semantics.
 function GUI.TableNextRow() end
 
----append into the specified column.
+---append into the specified column (0 to the table's column count - 1).
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::TableSetColumnIndex`; see the upstream documentation for the full semantics.
 ---@param column integer
@@ -1120,6 +1131,8 @@ function GUI.TableNextRow() end
 function GUI.TableSetColumnIndex(column) end
 
 ---Tables: Headers & Columns declaration - Use TableSetupColumn() to specify label, resizing policy, default width/weight, id, various other flags etc.
+---Call it after BeginTable and before the first row. initWidthOrWeight above 0 needs a
+---Sizing* table flag or a WidthFixed/WidthStretch column flag.
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::TableSetupColumn`; see the upstream documentation for the full semantics.
 ---@param label string
@@ -1130,6 +1143,7 @@ function GUI.TableSetupColumn(label) end
 -- Columns
 
 ---Legacy Columns API (prefer using Tables!) - You can also use SameLine(pos_x) to mimic simplified columns.
+---count is 1 to 64.
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::Columns`; see the upstream documentation for the full semantics.
 ---@overload fun(count: integer)
@@ -1252,6 +1266,7 @@ function GUI.SetNextWindowDockID(dock_id) end
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::LogButtons`; see the upstream documentation for the full semantics.
 ---The "Log To File" button does nothing: there is no default log file.
+---Not available to community addons.
 function GUI.LogButtons() end
 
 ---stop logging (close file, etc.).
@@ -1268,6 +1283,7 @@ function GUI.LogText(fmt) end
 ---start logging to OS clipboard.
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::LogToClipboard`; see the upstream documentation for the full semantics.
+---Not available to community addons.
 ---@overload fun(auto_open_depth: integer)
 function GUI.LogToClipboard() end
 
@@ -1276,6 +1292,7 @@ function GUI.LogToClipboard() end
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::LogToFile`; see the upstream documentation for the full semantics.
 ---`filename` is required and relative to the Logs folder in the launcher folder; it must stay
 ---inside Logs, and missing folders are created. Raises for an absolute path or one that leaves Logs.
+---Not available to community addons.
 ---@param auto_open_depth integer
 ---@param filename string
 function GUI.LogToFile(auto_open_depth, filename) end
@@ -1484,7 +1501,7 @@ function GUI.ColorConvertRGBtoHSV(r, g, b) end
 
 -- Inputs Utilities: Keyboard
 
----is key being held.
+---is key being held. Keys are ImGuiKey values or one ImGuiMod flag, as for IsKeyPressed and IsKeyReleased.
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::IsKeyDown`; see the upstream documentation for the full semantics.
 ---@param user_key_index integer
@@ -1617,6 +1634,7 @@ function GUI.SetNextFrameWantCaptureMouse(want_capture_mouse) end
 ---Clipboard Utilities - Also see the LogToClipboard() function to capture GUI into clipboard, or easily output text data to the clipboard.
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::GetClipboardText`; see the upstream documentation for the full semantics.
+---Not available to community addons.
 ---@return string
 function GUI.GetClipboardText() end
 
@@ -1879,6 +1897,7 @@ function GUI.BeginListBox(label, sizeX, sizeY) end
 function GUI.EndListBox() end
 
 ---A list of items_count strings from items; returns the new selected index and whether it changed.
+---items_count above #items shows #items entries; a negative count raises an error.
 ---
 ---Forwarded to Dear ImGui 1.91.5 `ImGui::ListBox`; see the upstream documentation for the full semantics.
 ---@param label string

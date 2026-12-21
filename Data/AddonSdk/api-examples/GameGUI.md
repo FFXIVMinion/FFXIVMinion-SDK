@@ -48,29 +48,67 @@ end
 
 ### Add an entry to the item menu
 
-An entry in the right-click menu of bag stacks that reports the stack it was chosen on.
+Your own lines in the right-click menu of bag stacks: one on every stack, one only on high-quality meals.
 
-Changes game state. Uses `GameGUI.AddItemMenuEntry`, `Event.On`, `Inventory.GetSlot`, `GameGUI.RemoveItemMenuEntry`.
+Changes game state. Uses `GameGUI.AddItemMenuEntry`, `Inventory.NormalizeItemId`, `GameGUI.RemoveItemMenuEntry`.
 
 ```lua
-local entryId, handle = nil, nil
+local MEAL = 46 -- ItemUICategory row ID of meals
+local showId, mealId = nil, nil
 
--- Call from OnLoad; the entry is removed when the addon unloads.
-local function AddEntry()
-    entryId = GameGUI.AddItemMenuEntry("Show item ID")
-    handle = Event.On(Event.GameGUI.ItemMenuSelected, function(chosenId, containerType, slot)
-        if chosenId == entryId then
-            local stack = Inventory.GetSlot(containerType, slot) -- it may have moved since
-            log("Item " .. tostring(stack and stack.ItemId))
-        end
+-- Runs on the next update after the click, with the stack it was chosen on.
+local function ShowItem(stack)
+    log(("Item menu: item %d x%d"):format(Inventory.NormalizeItemId(stack.ItemId), stack.Quantity))
+end
+
+-- Call from OnLoad; the entries are removed when the addon unloads.
+local function AddEntries()
+    showId = GameGUI.AddItemMenuEntry("Show item ID", ShowItem)
+    mealId = GameGUI.AddItemMenuEntry("Plan this meal", function(stack)
+        log("Item menu: meal " .. Inventory.NormalizeItemId(stack.ItemId))
+    end, { ItemUICategories = { MEAL }, IsHQ = true })
+    if not showId or not mealId then
+        log("Item menu: no room for another entry")
+    end
+end
+
+local function RemoveEntries()
+    if showId then
+        GameGUI.RemoveItemMenuEntry(showId)
+    end
+    if mealId then
+        GameGUI.RemoveItemMenuEntry(mealId)
+    end
+    showId, mealId = nil, nil
+end
+```
+
+### Add lines to the item tooltip
+
+Your own lines below an item's description in the hover tooltip: its market value on every item, a note only on meals, and a log of missing prices.
+
+Changes game state. Uses `GameGUI.AddItemTooltipLine`, `Event.On`, `GameGUI.RemoveItemTooltipLine`.
+
+```lua
+local MEAL = 46 -- ItemUICategory row ID of meals
+local lineIds = {}
+
+-- Call from OnLoad; the lines are removed when the addon unloads.
+local function AddTooltipLines()
+    -- {market} is the hovered stack after tax: "~" marks an old price, "?" an unknown one.
+    lineIds.market = GameGUI.AddItemTooltipLine("Market: {market} gil")
+    lineIds.meal = GameGUI.AddItemTooltipLine("Plan it as a meal", { ItemUICategories = { MEAL } })
+    -- A price source fetches the item's price and stores it with Market.SetKnownPrice;
+    -- the item's next tooltip shows it.
+    Event.On(Event.GameGUI.ItemPriceWanted, function(itemId)
+        log("Tooltip: no fresh market price for item " .. itemId)
     end)
 end
 
-local function RemoveEntry()
-    if entryId then
-        GameGUI.RemoveItemMenuEntry(entryId)
-        Event.Off(handle)
-        entryId, handle = nil, nil
+local function RemoveTooltipLines()
+    for name, lineId in pairs(lineIds) do
+        GameGUI.RemoveItemTooltipLine(lineId)
+        lineIds[name] = nil
     end
 end
 ```
@@ -173,8 +211,10 @@ Changes game state. Uses `GameGUI.GetSupplyMissions`, `GameGUI.SelectSupplyTab`,
 
 ```lua
 -- tab: 0 Supply, 1 Provisioning. One step per update; returns false when nothing is left.
+local rowsBefore, delivered = 0, false
 local function SupplyStep(tab)
     if GameGUI.IsWindowVisible("GrandCompanySupplyReward") then
+        delivered = true
         return GameGUI.DeliverSupply()
     end
     if GameGUI.IsWindowVisible("Request") then
@@ -185,11 +225,15 @@ local function SupplyStep(tab)
     if not list then
         return false, "supply list closed"
     end
-    if list.Tab ~= tab then
+    -- After a delivery the list still shows the delivered row, but a row sent
+    -- counts without it: choose the tab again until the list is shorter.
+    if list.Tab ~= tab or (delivered and #list.Rows >= rowsBefore) then
         return GameGUI.SelectSupplyTab(tab)
     end
+    delivered = false
     for _, mission in ipairs(list.Rows) do
         if Inventory.GetItemCount(mission.ItemId) >= mission.Count then
+            rowsBefore = #list.Rows
             return GameGUI.SelectSupplyMission(mission.Row)
         end
     end
@@ -287,7 +331,7 @@ end
 
 Functions for a retainer's gil window, its venture report and the venture window, and closing its inventory.
 
-Changes game state. Uses `GameGUI.SwitchRetainerGilMode`, `GameGUI.SetRetainerGil`, `GameGUI.ConfirmRetainerGil`, `GameGUI.CollectVenture`, `GameGUI.ReassignVenture`, `GameGUI.AssignVenture`, `GameGUI.DeclineVenture`, `GameGUI.CloseRetainerInventory`.
+Changes game state. Uses `GameGUI.SwitchRetainerGilMode`, `GameGUI.SetRetainerGil`, `GameGUI.ConfirmRetainerGil`, `GameGUI.CollectVenture`, `GameGUI.ReassignVenture`, `GameGUI.AssignVenture`, `GameGUI.DeclineVenture`, `GameGUI.IsRetainerInventoryOpen`, `GameGUI.CloseRetainerInventory`.
 
 ```lua
 -- The gil window opens in withdraw mode; entrust switches it first (the amount resets to 0).
@@ -313,8 +357,12 @@ local function RedoVenture(again)
     return GameGUI.CollectVenture()
 end
 
+-- Either layout of the retainer's inventory (Normal or Expanded).
 local function CloseInventory()
-    return GameGUI.CloseRetainerInventory()
+    if GameGUI.IsRetainerInventoryOpen() then
+        return GameGUI.CloseRetainerInventory()
+    end
+    return false, "Unavailable"
 end
 ```
 
@@ -721,8 +769,10 @@ GameGUI.Monitor.SetCallbacks(true, { "SelectString" })
 - `GameGUI.GetWindow(name, index)`: Find a loaded window by name and occurrence index. See recipe "Find a window and read its texts".
 - `GameGUI.GetWindows()`: Iterate currently loaded windows. See recipe "Find a window and read its texts".
 - `GameGUI.GetWindowNodes(name, index)`: Read a ready window's node tree on demand. See recipe "Find a window and read its texts".
-- `GameGUI.AddItemMenuEntry(text)`: Adds an entry to the top of the game's item context menu (the end when that menu has a submenu): the right-click menu of a stack in the bags, armoury chest, saddlebags or retainer bags. See recipe "Add an entry to the item menu".
+- `GameGUI.AddItemMenuEntry(text, callback, filter)`: Adds an entry to the top of the game's item context menu (the end when that menu has a submenu): the right-click menu of a stack in the bags, armoury chest, saddlebags or retainer bags. See recipe "Add an entry to the item menu".
 - `GameGUI.RemoveItemMenuEntry(entryId)`: Removes an entry of the calling addon from the item context menu. See recipe "Add an entry to the item menu".
+- `GameGUI.AddItemTooltipLine(text, filter)`: Adds a line to the game's item tooltip, the window that shows an item's details while the mouse is over it: in the bags, armoury chest, saddlebags and retainer bags, and also on market listings, shops, chat links and other item lists. See recipe "Add lines to the item tooltip".
+- `GameGUI.RemoveItemTooltipLine(lineId)`: Removes a line of the calling addon from the item tooltip. See recipe "Add lines to the item tooltip".
 - `GameGUI.NormalizeText(text)`: Lowercase text without punctuation, for comparing UI text with sheet text. See recipe "Find a window and read its texts".
 - `GameGUI.IsWindowVisible(name, index)`: True while the window is loaded, ready and visible. See recipe "Move a stack into the saddlebags" in `Inventory.md`.
 - `GameGUI.GetWindowTexts(name, index)`: Visible text nodes of a ready window, top to bottom, as a new list. See recipe "Find a window and read its texts".
@@ -772,25 +822,10 @@ GameGUI.Monitor.SetCallbacks(true, { "SelectString" })
 - `GameGUI.SwitchRetainerGilMode(index)`: Switches a retainer's gil window between withdraw (as it opens) and entrust; the amount becomes 0. See recipe "Move gil and run ventures".
 - `GameGUI.ConfirmRetainerGil(index)`: Presses Proceed in a retainer's gil window: the amount moves and the window closes. See recipe "Move gil and run ventures".
 - `GameGUI.CloseSaddlebags(index)`: Closes the saddlebag window (InventoryBuddy, its close callback). See recipe "Close windows by name".
-- `GameGUI.CloseRetainerInventory(index)`: Closes a retainer's inventory window (InventoryRetainer, its close callback), which its menu's "Entrust or withdraw items" opens; the menu returns. See recipe "Move gil and run ventures".
+- `GameGUI.IsRetainerInventoryOpen(index)`: Whether a retainer's inventory window is open, which its menu's "Entrust or withdraw items" opens: InventoryRetainer, or InventoryRetainerLarge when the character's Retainer Inventory Interface setting is Expanded (System.Config ItemInventryRetainerWindowSizeType 1). See recipe "Move gil and run ventures".
+- `GameGUI.CloseRetainerInventory(index)`: Closes a retainer's inventory window in either layout (see GameGUI.IsRetainerInventoryOpen, its close callback); the menu returns. See recipe "Move gil and run ventures".
 - `GameGUI.AssignVenture(index)`: Presses Assign in the venture window (RetainerTaskAsk), which a venture kind of the retainer menu's "Assign venture." or GameGUI.ReassignVenture opens: the retainer leaves on the venture and its venture tokens are spent. See recipe "Move gil and run ventures".
 - `GameGUI.DeclineVenture(index)`: Presses Return in the venture window (RetainerTaskAsk): the window closes and nothing is assigned. See recipe "Move gil and run ventures".
 - `GameGUI.CollectVenture(index)`: Presses Confirm in a finished venture's report (RetainerTaskResult, opened by the retainer menu's "View venture report. See recipe "Move gil and run ventures".
 - `GameGUI.ReassignVenture(index)`: Presses Reassign in a finished venture's report (RetainerTaskResult): the rewards go to the bags and the venture window (RetainerTaskAsk) offers the same venture again; confirm it with GameGUI.AssignVenture. See recipe "Move gil and run ventures".
 - `GameGUI.GetWorkshopMenu(index)`: Recognizes the Free Company workshop menu on screen by its sheet texts: the voyage panel's management menu (CustomTalk 721343/721154), the submarine list and a submarine's menu (HouFixCompanySubmarine rows), the additional chambers' menu (CmnDefHousingPersonalRoomEntrance rows 9 and 11) and the mammet's Company Credit Exchange (FccShop 2752515). See recipe "Send a submarine and collect its report".
-- `GameGUI.GetWorkshopQuestion(index)`: Which workshop question the visible SelectYesno asks, by its sheet text: "enterEstate" (Warp 131148), "repair" (Addon 6587) or "buyCredit" (Addon 3473). See recipe "Read the prompts on screen".
-- `GameGUI.GetWorkshopMaps(index)`: Reads the submarine map selection (SubmarineExplorationMapSelect). See recipe "Send a submarine and collect its report".
-- `GameGUI.GetWorkshopPlanner(index)`: Reads the submarine voyage planner (AirShipExploration). See recipe "Send a submarine and collect its report".
-- `GameGUI.GetWorkshopVoyagePreview(index)`: Reads the voyage preview (AirShipExplorationDetail) before deploying. See recipe "Send a submarine and collect its report".
-- `GameGUI.GetWorkshopVoyageResult(index)`: Reads a returned voyage's report (AirShipExplorationResult). See recipe "Send a submarine and collect its report".
-- `GameGUI.GetWorkshopParts(index)`: Reads a vessel's parts window (CompanyCraftSupply). See recipe "Repair parts and spend company credits".
-- `GameGUI.GetCompanyCreditShop(index)`: Reads the company credit shop (FreeCompanyCreditShop): the credits and its first row. See recipe "Repair parts and spend company credits".
-- `GameGUI.SelectWorkshopMap(mapId, index)`: Chooses a map in the submarine map selection; its planner opens. See recipe "Send a submarine and collect its report".
-- `GameGUI.SelectWorkshopSectors(rows)`: Selects the planner's sectors in voyage order: the game's click on the last row with the earlier ones selected (an event to the SubmersibleExploration agent). See recipe "Send a submarine and collect its report".
-- `GameGUI.PreviewWorkshopVoyage(rows)`: Opens the preview (AirShipExplorationDetail) of the selected sectors. See recipe "Send a submarine and collect its report".
-- `GameGUI.DeployWorkshopVoyage(index)`: Deploys the previewed voyage: the vessel leaves and the ceruleum tanks are used. See recipe "Send a submarine and collect its report".
-- `GameGUI.FinalizeWorkshopVoyage(index)`: Finalizes a returned voyage's report: the rewards go to the bags. See recipe "Send a submarine and collect its report".
-- `GameGUI.RepairWorkshopPart(part)`: Repairs a part of the parts window in repair mode (an event to the SubmersibleParts agent); the game asks to confirm (GameGUI.GetWorkshopQuestion "repair"). See recipe "Repair parts and spend company credits".
-- `GameGUI.CloseWorkshopParts(index)`: Closes a vessel's parts window (CompanyCraftSupply). See recipe "Repair parts and spend company credits".
-- `GameGUI.BuyCompanyCreditItem(row, quantity)`: Buys items of a company credit shop row (an event to the FreeCompanyCreditShop agent); the game asks to confirm ("buyCredit"). See recipe "Repair parts and spend company credits".
-- `GameGUI.CloseCompanyCreditShop(index)`: Closes the company credit shop (FreeCompanyCreditShop). See recipe "Repair parts and spend company credits".

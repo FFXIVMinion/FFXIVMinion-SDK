@@ -13,6 +13,14 @@ Observed: 2026-10-18 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change
 - `NavigationError.MapBusy`: the mesh loads, builds or rebuilds. Wait and ask
   again. Right after a zone change, loading screen or cutscene, give the
   screen about 3 s before you judge any "not on the mesh" answer.
+- In a zone change (a teleport, an exit) the game has no player character for
+  a few updates, about 0.3 s: `Entities.GetPlayer()` is nil, `World.GetContext`
+  has no territory, `Player.HasCondition` answers nil for every condition
+  (also `BetweenAreas`), job levels are nil, and inventory reads are empty with
+  their second return (`complete`) false: 0 free slots, 0 items. Do nothing on
+  such an update; `BetweenAreas` is true before and after it, with correct
+  reads. Check `complete` wherever an empty bag or a missing item makes a
+  decision.
 - Route searches run in small slices per frame. A game in the background can
   drop to 11 to 16 frames per second, and a long search then takes tens of
   seconds of wall time while the character stands still. Check the query's

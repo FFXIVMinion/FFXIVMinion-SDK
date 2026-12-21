@@ -537,12 +537,29 @@ end
 
 ### `Navigation.SetAvoidedAreas(areas)`
 
-Replaces the spots every new route keeps out of, for spots the mesh does not know such as deep dungeon traps.
+Replaces the areas every new route keeps out of, for what the mesh does not know such as deep dungeon traps or an enemy's lasting attack area.
 
 ```lua
-Navigation.SetAvoidedAreas({
-    { x = 10, y = 0, z = -5, radius = 6 },
-})
+local player = Entities.GetPlayer()
+if player then
+    local x, y, z = player:GetPosition()
+    Navigation.SetAvoidedAreas({
+        -- a circle of 6 yalms, 10 yalms east of the player
+        { Shape = SpellGeometry.Shape.Circle, X = x + 10, Y = y, Z = z, Radius = 6 },
+        -- a 90 degree cone of 12 yalms pointing north (heading pi)
+        { Shape = SpellGeometry.Shape.Cone, X = x, Y = y, Z = z - 5, Heading = math.pi, Radius = 12, HalfAngle = math.rad(45) },
+        -- a 4 yalm wide strip, 20 yalms long, running south
+        { Shape = SpellGeometry.Shape.Rectangle, X = x - 8, Y = y, Z = z, Heading = 0, HalfWidth = 2, Length = 20 },
+    })
+end
+-- the danger areas standing now, as they are:
+local areas = {}
+for _, area in SpellGeometry.IterateDangerAreas() do
+    if #areas < 8 then
+        areas[#areas + 1] = area
+    end
+end
+Navigation.SetAvoidedAreas(areas)
 -- clear them again:
 Navigation.SetAvoidedAreas(nil)
 ```

@@ -2,7 +2,7 @@
 
 Purpose: live behaviour of inventory, item use, shops, the market board, retainers and crafting, with the safe way to handle each through the public API.
 
-Observed: 2026-10-21 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change with game patches. Some mistakes here disconnect the game: read [pitfalls.md](pitfalls.md) too.
+Observed: 2026-10-21 to 2026-12-17, game 7.57 to 7.58 (Global). Facts may change with game patches. Some mistakes here disconnect the game: read [pitfalls.md](pitfalls.md) too.
 
 ## Item use
 
@@ -35,6 +35,11 @@ Observed: 2026-10-21 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change
 - `Inventory.GetSortedSlot(InventoryType.InventoryN, position)` is page N of
   the game's mixed bag view (positions 1 to 35) and returns a slot of any of
   the four bags.
+- For 0.1 to 0.3 s shortly after a zone change the game's own market test
+  answers "not marketable" for every stack, then for fewer and fewer: it needs
+  each item's data row, which the game loads again after the change. A slot's
+  `IsMarketable` is wrong in that window; `Inventory.GetDisposals` returns nil
+  then. Do not decide vendor or market on a slot's flag right after arriving.
 
 ## Moving items
 
@@ -60,6 +65,12 @@ Observed: 2026-10-21 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change
   itself. If you drive the window by callback instead, its row is the whole-shop
   position: a tab position asks for a different item.
 - Repair NPCs: `Shop.FindMenders` / `Shop.FindNearestMender`.
+- Grand Company supply list: after a delivery the window still shows the
+  delivered row, while `GameGUI.SelectSupplyMission` counts the rows without
+  it. The next row sent from that list is another mission (with three rows
+  shown, row 2 after delivering row 1 handed in the third). Call
+  `GameGUI.SelectSupplyTab` with the shown tab and wait until
+  `GameGUI.GetSupplyMissions` has one row fewer.
 
 ## Market board
 
@@ -81,6 +92,14 @@ Observed: 2026-10-21 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change
 - Stopping a workflow at the bell can leave `RetainerSellList` and
   `RetainerSell` open; close them (`GameGUI.CloseRetainerSellList`,
   `GameGUI.CloseRetainerList`) before moving on.
+- The retainer's inventory window has two names, by the character's Retainer
+  Inventory Interface setting: `InventoryRetainer` (Normal) or
+  `InventoryRetainerLarge` (Expanded). Check it with
+  `GameGUI.IsRetainerInventoryOpen()`, not by one window name;
+  `GameGUI.CloseRetainerInventory()` closes either.
+- A retainer with `IsAvailable == false` cannot be summoned (for example one
+  beyond a lapsed extra-retainer subscription). Skip it, but keep counting it:
+  the `Retainers.Iterate()` index is the bell list's row.
 
 ## Gear
 
@@ -104,6 +123,27 @@ Observed: 2026-10-21 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change
   map, and a second use with its windows open is `Rejected`.
 - A timeworn map can be sold on the market board; deciphering turns it into an
   untradable key item. Decipher only when the player asked for it.
+
+## Fishing
+
+- `FishingRod.BiteStrength` is the bite's exclamation marks. Under Patience a
+  weak bite takes Precision Hookset and a strong one Powerful Hookset. A
+  ferocious one mostly takes Powerful, but about one fish in five needs
+  Precision: use the fish's `Hookset` from `Fishing.GetSpotFishSources`.
+- Ocean fishing boats leave every two hours, at even hours UTC; boarding is
+  open for 15 minutes. `IKDRouteTable` row `floor((time - 57600) / 7200) %
+  144` names the Indigo and Ruby route (`IKDRoute`) of that boat.
+- `Fishing.GetVoyage()` describes the voyage aboard. The game refuses casts
+  unless `Status` is `Fishing.VoyageStatus.Fishing`, and in the last 30
+  seconds of a stop. You keep your place at the railing across all three
+  stops.
+- With no free bag slot the game refuses every cast. A voyage brings about 20
+  to 35 kinds of fish, one slot each.
+- The ninth fish of a stop's normal `FishingSpot` brings the spectral current.
+- A large ocean fish pays twice the points of a normal-sized one.
+- Casting from a script does not count as player input: the game expels an
+  idle player from a duty after a while. MinionCore prevents that only while
+  one of its modes runs.
 
 ## Crafting
 

@@ -1,15 +1,14 @@
 -- Actions recipes: several calls doing one task, for the Recipes section and
--- the generated api-examples file. Using actions, Beastmaster pet changes and
--- the learner switches are functions you call.
+-- the generated api-examples file. Using actions and Beastmaster pet changes
+-- are functions you call.
 do
 ApiExplorerRegistry.AddRecipes("Actions", [[
 Actions reads and uses the local player's actions: a handle per action (`Actions.GetAction`)
 with its cooldown, charges and usability, queries over the actions on the hotbars, the job
-kit with tags (API-Lib), the combo, queue and animation lock, the job gauge, duty actions,
-and what actions were seen doing in combat. Most tasks start with `Actions.GetJobKit` or
-`Actions.GetAction(ActionType.Action, id)`, then `action:GetUseStatus(target)` (0 is usable)
-and `action:GetInRangeOrLoS(target)` before `Actions.Use`. Live values are nil while no
-character is loaded.]], {
+kit with tags (API-Lib), the combo, queue and animation lock, the job gauge and duty actions.
+Most tasks start with `Actions.GetJobKit` or `Actions.GetAction(ActionType.Action, id)`, then
+`action:GetUseStatus(target)` (0 is usable) and `action:GetInRangeOrLoS(target)` before
+`Actions.Use`. Live values are nil while no character is loaded.]], {
     {
         id = "CheckAction",
         title = "Check whether a job action can be used on the target",
@@ -150,49 +149,6 @@ for slot = 1, 2 do
     end
 end
 log("Duty actions: " .. (#slots > 0 and table.concat(slots, "; ") or "none in this duty"))]],
-    },
-    {
-        id = "LearnedEffects",
-        title = "Read what an action was seen doing",
-        summary = "Uses, damage, heals, statuses applied and learned tags of the first kit action, as the combat learner recorded them.",
-        uses = { "Actions.IsLearningEffects", "Actions.GetLearnedEffects", "Api.LearnedEffects:IterateStatuses",
-            "Api.LearnedEffects:IterateTags" },
-        safe = true,
-        needs = "character",
-        expect = "^Learner: ",
-        example = [[
-local kit = Actions.GetJobKit() or {}
-local actionId = kit[1] and kit[1].actionId
-local effects = actionId and Actions.GetLearnedEffects(actionId) -- nil until the action was seen in combat
-log("Learner: on " .. tostring(Actions.IsLearningEffects()) .. ", action " .. tostring(actionId) .. ": "
-    .. (effects and string.format("%s uses, %s average damage", tostring(effects.Uses), tostring(effects.AverageDamage))
-        or "not seen yet"))
-if effects then
-    local statuses, tags = {}, {}
-    for statusId, count in effects:IterateStatuses("hostile") do
-        statuses[#statuses + 1] = statusId .. " x" .. count
-    end
-    for _, tag in effects:IterateTags() do
-        tags[#tags + 1] = tag
-    end
-    log("Statuses on enemies: " .. table.concat(statuses, ", ") .. "; tags: " .. table.concat(tags, ", "))
-end]],
-    },
-    {
-        id = "LearnerSwitch",
-        title = "Switch the combat learner",
-        summary = "Functions that turn the learner on or off and delete everything it saw.",
-        uses = { "Actions.SetLearningEffects", "Actions.ForgetAllLearnedEffects" },
-        example = [[
--- Saved with the learner's file; every client shares it.
-local function SetLearning(enabled)
-    return Actions.SetLearningEffects(enabled)
-end
-
--- Deletes all learned knowledge; cannot be undone.
-local function ForgetEverything()
-    return Actions.ForgetAllLearnedEffects()
-end]],
     },
     {
         id = "BlueMageSpells",

@@ -2,11 +2,10 @@
 
 Actions reads and uses the local player's actions: a handle per action (`Actions.GetAction`)
 with its cooldown, charges and usability, queries over the actions on the hotbars, the job
-kit with tags (API-Lib), the combo, queue and animation lock, the job gauge, duty actions,
-and what actions were seen doing in combat. Most tasks start with `Actions.GetJobKit` or
-`Actions.GetAction(ActionType.Action, id)`, then `action:GetUseStatus(target)` (0 is usable)
-and `action:GetInRangeOrLoS(target)` before `Actions.Use`. Live values are nil while no
-character is loaded.
+kit with tags (API-Lib), the combo, queue and animation lock, the job gauge and duty actions.
+Most tasks start with `Actions.GetJobKit` or `Actions.GetAction(ActionType.Action, id)`, then
+`action:GetUseStatus(target)` (0 is usable) and `action:GetInRangeOrLoS(target)` before
+`Actions.Use`. Live values are nil while no character is loaded.
 
 Parameters, returns and failures: the declarations in `../FFXIVMinion.d.lua` and
 `../FFXIVMinion.GUI.d.lua`. Risky recipes are functions you call yourself.
@@ -176,49 +175,6 @@ end
 log("Duty actions: " .. (#slots > 0 and table.concat(slots, "; ") or "none in this duty"))
 ```
 
-### Read what an action was seen doing
-
-Uses, damage, heals, statuses applied and learned tags of the first kit action, as the combat learner recorded them.
-
-Read-only; needs a character in game. Uses `Actions.IsLearningEffects`, `Actions.GetLearnedEffects`, `Api.LearnedEffects:IterateStatuses`, `Api.LearnedEffects:IterateTags`.
-
-```lua
-local kit = Actions.GetJobKit() or {}
-local actionId = kit[1] and kit[1].actionId
-local effects = actionId and Actions.GetLearnedEffects(actionId) -- nil until the action was seen in combat
-log("Learner: on " .. tostring(Actions.IsLearningEffects()) .. ", action " .. tostring(actionId) .. ": "
-    .. (effects and string.format("%s uses, %s average damage", tostring(effects.Uses), tostring(effects.AverageDamage))
-        or "not seen yet"))
-if effects then
-    local statuses, tags = {}, {}
-    for statusId, count in effects:IterateStatuses("hostile") do
-        statuses[#statuses + 1] = statusId .. " x" .. count
-    end
-    for _, tag in effects:IterateTags() do
-        tags[#tags + 1] = tag
-    end
-    log("Statuses on enemies: " .. table.concat(statuses, ", ") .. "; tags: " .. table.concat(tags, ", "))
-end
-```
-
-### Switch the combat learner
-
-Functions that turn the learner on or off and delete everything it saw.
-
-Changes game state. Uses `Actions.SetLearningEffects`, `Actions.ForgetAllLearnedEffects`.
-
-```lua
--- Saved with the learner's file; every client shares it.
-local function SetLearning(enabled)
-    return Actions.SetLearningEffects(enabled)
-end
-
--- Deletes all learned knowledge; cannot be undone.
-local function ForgetEverything()
-    return Actions.ForgetAllLearnedEffects()
-end
-```
-
 ### Use an action when it is ready
 
 Functions that use an action on the target or on the ground only after the usability and range checks, and cancel a cast.
@@ -372,12 +328,6 @@ query:SetTarget(nil) -- no target
 - `Actions.Use(actionType, actionId, target)`: Uses an action. See recipe "Use an action when it is ready".
 - `Actions.PulseHotbarAction(actionId)`: Plays the press animation on hotbar slots (hotbars 1 to 10) that hold the action, also through its trait upgrade. See recipe "Use an action when it is ready".
 - `Actions.GetJobKit(classJobId, pvp)`: The actions of a job with their tags, sorted by level: job, base class and role actions and follow-ups such as Paradox, including ones not unlocked yet. See recipe "Check whether a job action can be used on the target".
-- `Api.LearnedEffects:IterateStatuses(kind)`: Use directly in a for loop: for statusId, count in effects:IterateStatuses("hostile") do ... end Statuses in ascending Status row ID order. See recipe "Read what an action was seen doing".
-- `Api.LearnedEffects:IterateTags()`: Use directly in a for loop: for index, tag in effects:IterateTags() do ... end Learned tags: damage, heal, dot, hot, debuff, partyBuff, selfBuffSeen, multiTarget. See recipe "Read what an action was seen doing".
-- `Actions.GetLearnedEffects(actionId, sessionOnly)`: What one action was seen doing in combat; nil until it was seen. See recipe "Read what an action was seen doing".
-- `Actions.IsLearningEffects()`: Whether the combat learner records what players' actions do (Actions.GetLearnedEffects). See recipe "Read what an action was seen doing".
-- `Actions.SetLearningEffects(enabled)`: Switches the combat learner on or off; saved with its knowledge file, shared by every client. See recipe "Switch the combat learner".
-- `Actions.ForgetAllLearnedEffects()`: Deletes everything the combat learner saw, all time and this session, with its knowledge file. See recipe "Switch the combat learner".
 - `Actions.UseOnGround(actionType, actionId, x, y, z, target)`: Uses an action at a world position. See recipe "Use an action when it is ready".
 - `Actions.IsQueuedReady()`: Returns whether the queued action is ready to execute, or nil when the ActionManager is unavailable. See recipe "Read the combo, queue, cooldowns and job gauge".
 - `Actions.GetCooldownGroupDetail(group)`: Returns cooldown details for a recast group, or nothing when the detail is unavailable. See recipe "Read the combo, queue, cooldowns and job gauge".

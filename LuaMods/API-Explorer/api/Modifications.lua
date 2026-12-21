@@ -1,4 +1,4 @@
--- Opt-in game modifications: a live getter and a setter command for each. A
+-- Game modifications (opt-in, except NoMisdirection, which is on by default): a live getter and a setter command for each. A
 -- setter turns its modification on with the entered values, or off when "On"
 -- is cleared. Its Info shows the description and its Effect the risk, as every
 -- UI offering a modification must.
@@ -37,6 +37,10 @@ local texts = {
         "Keeps your character standing on floor a duty opens under you. Leaving the arena still kills.",
         "Visible to the server: your character stands where the game expects it to fall. This breaks the game's terms of service and can lead to action against your account.",
     },
+    NoMisdirection = {
+        "Keeps Temporary Misdirection from stopping your movement or turning it along the status heading. On by default.",
+        "Visible to the server: your character moves where the game expects it to be turned. This breaks the game's terms of service and can lead to action against your account.",
+    },
     PlayerPosition = {
         "Moves your character directly to a world position in the current zone.",
         "Visible to the server: the next position update reports the jump. Jumps through walls or across large distances break the game's terms of service and can lead to action against your account.",
@@ -56,6 +60,8 @@ local settings = {
       getReturns = { { "enabled", "boolean", "True while on." } } },
     { name = "NoFloorFall", values = {}, toggle = true,
       getReturns = { { "enabled", "boolean", "True while on." } } },
+    { name = "NoMisdirection", values = {}, toggle = true,
+      getReturns = { { "enabled", "boolean", "True while on (on by default)." } } },
 }
 
 local commandResult = {
@@ -130,7 +136,7 @@ local group = {
     id = "Modifications",
     icon = Icons.Warning or Icons.Shield,
     source = "FFXIVMinion.d.lua / Modifications",
-    summary = "Opt-in changes to game state. Set with values turns one on, Set with no values turns it off.",
+    summary = "Changes to game state, opt-in except NoMisdirection (on by default). Set with values turns one on, Set with no values turns it off.",
     members = members,
 }
 

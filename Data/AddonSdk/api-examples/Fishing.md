@@ -80,6 +80,40 @@ for _, source in ipairs(Fishing.GetFishSources(fishId) or {}) do
 end
 ```
 
+### Read an ocean fishing voyage
+
+The stop, the time left, the spectral current, points, missions and catches of the current voyage, and the bite on the line.
+
+Changes game state. Uses `Fishing.GetVoyage`, `Api.OceanVoyage:GetMission`, `Api.OceanVoyage:GetCatch`, `Fishing.GetRod`.
+
+```lua
+local voyage = Fishing.GetVoyage()
+if not voyage then
+    log("Not on an ocean fishing voyage")
+    return
+end
+log(string.format("Route %d, stop %d, %s, %d points%s", voyage.RouteId, voyage.Stop,
+    voyage.TimeLeft and string.format("%.0f s left", voyage.TimeLeft) or "not fishing", voyage.Points,
+    voyage.IsSpectralCurrent and ", spectral current" or ""))
+for index = 1, voyage.MissionCount do
+    local mission, progress = voyage:GetMission(index)
+    if mission then
+        log(string.format("Mission %d: %d", mission, progress))
+    end
+end
+for index = 1, voyage.CatchCount do
+    local item, amount, large, points = voyage:GetCatch(index)
+    if item then
+        log(string.format("%s x%d, %d large, %d points", Items.GetItemName(item) or tostring(item), amount, large, points))
+    end
+end
+-- The aim in a spectral current is worth Double Hook; its bite strength tells it from most other fish.
+local strength = Fishing.GetRod() and Fishing.GetRod().BiteStrength
+if strength then
+    log(string.format("A fish bites, strength %d of %d", strength, Fishing.BiteStrength.Ferocious))
+end
+```
+
 ### Read the rod and bait
 
 The rod's fishing state, whether you stand at a fishing hole, mooch and release options, the bait and stored swim baits.
@@ -177,6 +211,9 @@ end
 
 ## Shown in recipes
 
+- `Fishing.GetVoyage()`: Returns the reused voyage handle, or nil outside an ocean fishing voyage. See recipe "Read an ocean fishing voyage".
+- `Api.OceanVoyage:GetMission(index)`: See recipe "Read an ocean fishing voyage".
+- `Api.OceanVoyage:GetCatch(index)`: What you caught of one fish: 20 per stop, its 10 normal fish first, then the 10 of the spectral current, each in FishingSpot order. See recipe "Read an ocean fishing voyage".
 - `Fishing.GetRod()`: Returns the reused rod handle, or nil while the game has no fishing handler. See recipe "Cast, hook and change bait".
 - `Fishing.GetBait()`: Returns the selected bait Item ID, or nil when character data is not loaded or no bait is set. See recipe "Cast, hook and change bait".
 - `Fishing.GetSpearfishing()`: Returns the reused spearfishing handle, or nil unless the SpearFishing window is ready. See recipe "Read the spearfishing lanes".

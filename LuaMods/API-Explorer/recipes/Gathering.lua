@@ -296,5 +296,37 @@ local function LeaveSpearfishing()
     return Fishing.ExitSpearfishing()
 end]],
     },
+    {
+        id = "OceanVoyage",
+        title = "Read an ocean fishing voyage",
+        summary = "The stop, the time left, the spectral current, points, missions and catches of the current voyage, and the bite on the line.",
+        uses = { "Fishing.GetVoyage", "Api.OceanVoyage:GetMission", "Api.OceanVoyage:GetCatch", "Fishing.GetRod" },
+        example = [[
+local voyage = Fishing.GetVoyage()
+if not voyage then
+    log("Not on an ocean fishing voyage")
+    return
+end
+log(string.format("Route %d, stop %d, %s, %d points%s", voyage.RouteId, voyage.Stop,
+    voyage.TimeLeft and string.format("%.0f s left", voyage.TimeLeft) or "not fishing", voyage.Points,
+    voyage.IsSpectralCurrent and ", spectral current" or ""))
+for index = 1, voyage.MissionCount do
+    local mission, progress = voyage:GetMission(index)
+    if mission then
+        log(string.format("Mission %d: %d", mission, progress))
+    end
+end
+for index = 1, voyage.CatchCount do
+    local item, amount, large, points = voyage:GetCatch(index)
+    if item then
+        log(string.format("%s x%d, %d large, %d points", Items.GetItemName(item) or tostring(item), amount, large, points))
+    end
+end
+-- The aim in a spectral current is worth Double Hook; its bite strength tells it from most other fish.
+local strength = Fishing.GetRod() and Fishing.GetRod().BiteStrength
+if strength then
+    log(string.format("A fish bites, strength %d of %d", strength, Fishing.BiteStrength.Ferocious))
+end]],
+    },
 })
 end

@@ -278,7 +278,7 @@ local actionSpecs = {
     {
         name = "GameGUI.CloseRetainerInventory",
         signature = "GameGUI.CloseRetainerInventory(index?: integer): boolean, string",
-        summary = "Close a retainer's inventory window (InventoryRetainer); its menu returns.",
+        summary = "Close a retainer's inventory window (InventoryRetainer, or InventoryRetainerLarge when Expanded); its menu returns.",
         sideEffect = "Closes the retainer's inventory.",
         call = function(state) return GameGUI.CloseRetainerInventory(state.windowIndex) end,
     },
@@ -478,6 +478,13 @@ local actionSpecs = {
         summary = "Close the Collectable Appraiser window.",
         sideEffect = "Closes the window.",
         call = function(state) return GameGUI.CloseCollectablesShop(state.windowIndex) end,
+    },
+    {
+        name = "GameGUI.CloseOceanFishingResult",
+        signature = "GameGUI.CloseOceanFishingResult(index?: integer): boolean, string",
+        summary = "Close the result window of an ocean fishing voyage (IKDResult).",
+        sideEffect = "Closes the window.",
+        call = function(state) return GameGUI.CloseOceanFishingResult(state.windowIndex) end,
     },
     {
         name = "GameGUI.SelectFirmamentSupplyTab",

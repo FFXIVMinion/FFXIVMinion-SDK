@@ -111,30 +111,6 @@ add("actions", "Actions.GetJobKitAction", "GetJobKitAction", "function",
     { actionId, row("classJobId", "integer?", "Defaults to the current job."), row("pvp", "boolean?", "PvP actions.") },
     { row("action", "Api.JobKitAction?", "Nil when the kit does not list it.") }).example =
     "local entry = Actions.GetJobKitAction(7505)\nif entry then log(entry.name, entry.tags) end"
-add("actions", "Actions.GetLearnedEffects", "GetLearnedEffects", "function",
-    "Actions.GetLearnedEffects(actionId: integer, sessionOnly?: boolean): Api.LearnedEffects?",
-    "What an action does in combat, learned while the Combat inspector's " ..
-        "\"Learn from combat\" switch is on (off by default): uses, targets hit, damage, heals, statuses it applies or " ..
-        "removes, and tags such as dot or partyBuff. Learned from every player in view and kept across " ..
-        "sessions. Use it to tell what an action really does, for example which statuses it applies.",
-    { actionId, row("sessionOnly", "boolean?", "Only what was learned since the DLL loaded.") },
-    { row("effects", "Api.LearnedEffects?", "Nil until the action was seen. effects:IterateStatuses(kind) " ..
-        "and effects:IterateTags() list the statuses and tags.") }, "learnedEffects")
-add("actions", "Actions.IsLearningEffects", "IsLearningEffects", "function",
-    "Actions.IsLearningEffects(): boolean",
-    "Whether the combat learner records what players' actions do. Off by default.",
-    {}, { row("learning", "boolean", "False also when there is no learner.") }, nil, "learningEffects")
-add("actions", "Actions.SetLearningEffects", "SetLearningEffects", "function",
-    "Actions.SetLearningEffects(enabled: boolean): boolean",
-    "Switches the combat learner on or off; saved with its knowledge file, shared by every client. " ..
-        "The Combat inspector's brain button does the same.",
-    { row("enabled", "boolean", "True to record.") },
-    { row("changed", "boolean", "False when there is no learner.") }).sideEffect = "Changes the learner for every client."
-add("actions", "Actions.ForgetAllLearnedEffects", "ForgetAllLearnedEffects", "function",
-    "Actions.ForgetAllLearnedEffects(): boolean",
-    "Deletes everything the combat learner saw, all time and this session, with its knowledge file. Cannot be undone; " ..
-        "the Combat inspector's trash button does it after two clicks.",
-    {}, { row("done", "boolean", "False when there is no learner.") }).sideEffect = "Deletes every learned action history."
 add("actions", "Actions.PulseHotbarAction", "PulseHotbarAction", "function",
     "Actions.PulseHotbarAction(actionId: integer): boolean",
     "Plays the press animation on hotbar slots that hold the action. Does not use it.", { actionId },
@@ -337,7 +313,6 @@ add("iterator", "ActionQuery.GetConditionCount", "GetConditionCount", "function"
 local commandIds = {
     ["Actions.CancelCast"] = true, ["Actions.Use"] = true, ["Actions.UseOnGround"] = true,
     ["Actions.PulseHotbarAction"] = true,
-    ["Actions.SetLearningEffects"] = true, ["Actions.ForgetAllLearnedEffects"] = true,
     ["Actions.Beastmaster.RequestPetList"] = true, ["Actions.Beastmaster.SetSelectedPets"] = true,
     ["Actions.Beastmaster.SetSelectedPet"] = true, ["Actions.Beastmaster.ClearSelectedPet"] = true,
 }
@@ -504,7 +479,6 @@ function ActionsApiExplorer.Create(app, state)
     state.x, state.y, state.z = 0, 0, 0
     state.kitJobId = 0
     state.kitPvp = false
-    state.sessionOnly = false
     state.queryPreset = 0
     state.pickerEntries = {}
     state.pickerFilter = ""
@@ -552,7 +526,6 @@ function ActionsApiExplorer.Apply(app, state, pending)
     if pending.cooldownGroup ~= nil then state.cooldownGroup = math.max(0, math.min(255, pending.cooldownGroup)) end
     if pending.kitJobId ~= nil then state.kitJobId = math.max(0, math.min(255, pending.kitJobId)) end
     if pending.kitPvp ~= nil then state.kitPvp = pending.kitPvp == true end
-    if pending.sessionOnly ~= nil then state.sessionOnly = pending.sessionOnly == true end
     if pending.targetMode ~= nil then state.targetMode = pending.targetMode end
     if pending.x ~= nil then state.x = pending.x end
     if pending.y ~= nil then state.y = pending.y end
@@ -565,8 +538,6 @@ end
 local function refreshActionsSection(app)
     local ok, value = app:CheckedCall("Actions", "Actions.IsQueuedReady", Actions.IsQueuedReady)
     app.live.queuedReady = ok and App.Display(value) or "Unavailable"
-    ok, value = app:CheckedCall("Actions", "Actions.IsLearningEffects", Actions.IsLearningEffects)
-    app.live.learningEffects = ok and App.Display(value) or "Unavailable"
     ok, value = app:CheckedCall("Actions", "Actions.GetAnimationLock", Actions.GetAnimationLock)
     app.live.animationLock = ok and App.Display(value) .. " s" or "Unavailable"
     local comboOk, seconds, id = app:CheckedCall("Actions", "Actions.GetCombo", Actions.GetCombo)
@@ -721,32 +692,6 @@ local function listJobKit(app, state)
     return result
 end
 
-local function learnedEffects(app, state)
-    local result = App.TableResult({ "Field", "Value" })
-    local ok, failure = app:CheckedCall("Actions", "Actions.GetLearnedEffects", function()
-        local effects = Actions.GetLearnedEffects(state.actionId, state.sessionOnly)
-        if not effects then
-            result.empty = "Not seen yet. Use the action while \"Learn from combat\" is on (Combat inspector)."
-            return
-        end
-        for _, field in ipairs({ "ActionId", "Uses", "TargetsPerUse", "DamageHits", "AverageDamage", "CriticalRate",
-            "DirectHitRate", "HealHits", "AverageHeal", "ComboNext", "AnimationLock" }) do
-            App.AddRow(result, field, effects[field])
-        end
-        local tags = {}
-        for _, tag in effects:IterateTags() do tags[#tags + 1] = tag end
-        App.AddRow(result, "IterateTags()", table.concat(tags, ", "))
-        for _, kind in ipairs({ "self", "friendly", "hostile", "removed" }) do
-            local statuses = {}
-            for statusId, count in effects:IterateStatuses(kind) do
-                statuses[#statuses + 1] = tostring(statusId) .. " x" .. string.format("%.0f", count)
-            end
-            App.AddRow(result, "IterateStatuses(\"" .. kind .. "\")", table.concat(statuses, ", "))
-        end
-    end)
-    return ok and result or App.FormatResult(failure)
-end
-
 local function actionDataRows(app, state)
     local snapshot, failure = actionSnapshot(app, state)
     if not snapshot then return failure end
@@ -814,7 +759,6 @@ local function runActionMethod(app, state, action)
         return ok and app:ReturnsResult("Actions", action, submitted, result) or App.FormatResult(submitted)
     end
     if action == "jobKit" then return listJobKit(app, state) end
-    if action == "learnedEffects" then return learnedEffects(app, state) end
     if action == "hotbarActions" then return listHotbar(app) end
     if action == "pulseHotbar" then
         local ok, value = app:CheckedCall("Actions", "Actions.PulseHotbarAction", Actions.PulseHotbarAction, state.actionId)
@@ -935,7 +879,6 @@ group.inputs = {
     canUseOnTarget = { objectTargetInput },
     rangeStatus = { objectTargetInput },
     pulseHotbar = { actionIdInput },
-    learnedEffects = { actionIdInput, { key = "sessionOnly", label = "sessionOnly", type = "bool" } },
     jobKit = {
         intInput("kitJobId", "classJobId", "ClassJob row ID; 0 here means the current job"),
         { key = "kitPvp", label = "pvp", type = "bool" },

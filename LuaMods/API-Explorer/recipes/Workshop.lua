@@ -164,7 +164,8 @@ against the account; a call with no value turns a modification off.]], {
         title = "Read the active modifications",
         summary = "Every modification's current value; nil or false where it is off.",
         uses = { "Modifications.GetCameraZoomLimits", "Modifications.GetCameraFoV", "Modifications.GetCameraPitchLimits",
-            "Modifications.GetMovementSpeed", "Modifications.GetNoKnockback", "Modifications.GetNoFloorFall" },
+            "Modifications.GetMovementSpeed", "Modifications.GetNoKnockback", "Modifications.GetNoFloorFall",
+            "Modifications.GetNoMisdirection" },
         safe = true,
         needs = "character",
         expect = "^Modifications: zoom ",
@@ -172,9 +173,10 @@ against the account; a call with no value turns a modification off.]], {
 local minZoom, maxZoom = Modifications.GetCameraZoomLimits()
 local minPitch, maxPitch = Modifications.GetCameraPitchLimits()
 local scale, runSpeed = Modifications.GetMovementSpeed()
-log(string.format("Modifications: zoom %s to %s, FoV %s, pitch %s to %s, speed x%.2f (run %s), no knockback %s, no floor fall %s",
+log(string.format("Modifications: zoom %s to %s, FoV %s, pitch %s to %s, speed x%.2f (run %s), no knockback %s, no floor fall %s, no misdirection %s",
     tostring(minZoom), tostring(maxZoom), tostring(Modifications.GetCameraFoV()), tostring(minPitch), tostring(maxPitch),
-    scale, tostring(runSpeed), tostring(Modifications.GetNoKnockback()), tostring(Modifications.GetNoFloorFall())))]],
+    scale, tostring(runSpeed), tostring(Modifications.GetNoKnockback()), tostring(Modifications.GetNoFloorFall()),
+    tostring(Modifications.GetNoMisdirection())))]],
     },
     {
         id = "WideCamera",

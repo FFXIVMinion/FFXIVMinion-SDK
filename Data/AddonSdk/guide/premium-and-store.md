@@ -2,7 +2,7 @@
 
 Purpose: what runs on a Free account, how an addon checks features and handles locked content, and the rules for publishing.
 
-Sources: [MinionCore.md](../MinionCore.md) "Premium" and [AGENTS.md](../../../AGENTS.md#publishing-to-the-store). Those are authoritative; this is a summary for decisions while coding. Checked 2026-12-13.
+Sources: [MinionCore.md](../MinionCore.md) "Premium" and [AGENTS.md](../../../AGENTS.md#publishing-to-the-store). Those are authoritative; this is a summary for decisions while coding. Checked 2026-12-18.
 
 ## What runs on Free
 
@@ -32,7 +32,7 @@ Sources: [MinionCore.md](../MinionCore.md) "Premium" and [AGENTS.md](../../../AG
 - Feature IDs: `quests`, `duties`, `deep-dungeon`, `fates`, `level-up`,
   `hunting-log`, `leves`, `societies`, `gc-missions`, `get-items`,
   `retainers`, `workshop`, `ishgard-restoration`, `cosmic-exploration`,
-  `gold-saucer`, `travel`, `assist`, `party-follow`, `community`, and
+  `ocean-fishing`, `gold-saucer`, `travel`, `assist`, `party-follow`, `community`, and
   `auto-restart` (the launcher's own restart after a crash or lost
   connection; nothing for an addon to check).
 - Check the state before offering a button that starts a MinionCore plan.
@@ -62,14 +62,28 @@ around protected content.
 ## Publishing
 
 - Selling or sharing goes through the FFXIVMinion store as a protected package.
-  Store developers are invited; there is no open sign-up.
+  Store developers are invited and may sell. Community creators sign up on
+  the website's account page (paid Premium at least 30 days old, verified
+  email) and publish free addons.
+- A community addon is always free, needs Premium to run, waits for approval
+  per version and cannot call the functions marked "Not available to
+  community addons." in the SDK declarations (they raise an error naming the
+  function). Do not build a community addon on those functions.
+- Publish from the launcher's Developer page or with `minion_creator_overview`,
+  `minion_creator_publish`, `minion_creator_publish_job` and
+  `minion_creator_messages`; steps and limits are in AGENTS.md "Publishing
+  with tools".
 - Admitted: addons that extend MinionCore (endgame and PvP combat routines,
   raid tools for the current tier, finite side content MinionCore does not
-  cover). Not admitted as paid addons: questing, levelling, story and normal
-  duty routes, crafting, gathering, retainers, market and casual combat
-  routines. Utilities and developer libraries are free only.
-- An addon that runs unattended (relic chains, Blue Mage farming, field
-  operations) is marked "Needs Premium" and is delivered only while the buyer
+  cover, and order tools on top of "Get items"). Not admitted as paid addons:
+  questing, levelling, story and normal duty routes, other crafting and
+  gathering, retainers, market, relics outside field operations, collecting
+  and casual combat routines. Utilities and developer libraries are free only.
+- Paid addons are sold once or, for content that changes with every patch, as
+  a subscription of at least 180 days.
+- Review refuses an addon that averages more than 1 ms per call in normal use.
+- An addon that runs unattended (field operations, treasure maps, Blue Mage
+  farming) or does what a Premium module does is marked "Needs Premium" and is delivered only while the buyer
   has Premium; without it the addon pauses and the licence stays. One the
   player drives (combat routines, raid reactions, PvP) is not marked.
 - The same code runs local and published. Published routines and plans are

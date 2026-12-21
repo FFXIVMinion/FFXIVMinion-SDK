@@ -653,3 +653,7 @@ query:SetContainers(InventoryGroup.PlayerBags,
 - `Inventory.SplitItem(containerType, slot, quantity)`: Splits part of a stack into another available slot. See recipe "Split part of a stack off".
 - `Inventory.DiscardItem(containerType, slot)`: Requests that an item be discarded. See recipe "Discard one stack, guarded".
 - `Inventory.RepairAll(containerType, useDarkMatter)`: Requests repair for every repairable item in a physical container. See recipe "Find worn gear and repair it with Dark Matter".
+
+## No example yet
+
+- `Inventory.FindPotion(classJobId, keep)`: The medicine in the bags that raises a combat job's main attribute (ClassJob.PrimaryStat) most, by its cap (the HQ cap for an HQ stack): a tincture or gemdraught. (Needs API-Lib)

@@ -37,6 +37,7 @@ add("live", "Fishing.GetRod", "GetRod", "function",
     nil, { row("rod", "Api.FishingRod?", "Reused handle.") }, nil, "Fishing.GetRod")
 local rodProperties = {
     { "State", "integer?", "Fishing.State value." },
+    { "BiteStrength", "integer?", "Fishing.BiteStrength value, only during a bite." },
     { "IsAtFishingHole", "boolean?", "At a fishing hole (native CanFish)." },
     { "CanMooch", "boolean?", "Mooch the previous catch." },
     { "CanMooch2", "boolean?", "Mooch II the previous catch." },
@@ -55,6 +56,38 @@ add("live", "FishingRod.GetSwimBait", "GetSwimBait", "function",
     "rod:GetSwimBait(index: integer): integer?", "Stored swim bait Item IDs 1-3.",
     { row("index", "integer", "1 to SwimBaitCount.") }, { row("itemId", "integer?", "Nil when empty.") },
     nil, "FishingRod.GetSwimBait")
+add("live", "Fishing.GetVoyage", "GetVoyage", "function",
+    "Fishing.GetVoyage(): Api.OceanVoyage?", "Ocean fishing voyage, or nil outside one.",
+    nil, { row("voyage", "Api.OceanVoyage?", "Reused handle.") }, nil, "Fishing.GetVoyage")
+local voyageProperties = {
+    { "RouteId", "integer?", "IKDRoute row ID." },
+    { "Status", "integer?", "Fishing.VoyageStatus value." },
+    { "Stop", "integer?", "Current stop, 1 to 3." },
+    { "StopDuration", "integer?", "Seconds of one stop." },
+    { "TimeLeft", "number?", "Seconds left at the stop, only while fishing." },
+    { "WeatherId", "integer?", "Weather row ID." },
+    { "IsSpectralCurrent", "boolean?", "A spectral current is active." },
+    { "Points", "integer?", "Points so far, without bonuses." },
+    { "ResultPoints", "integer?", "Final points, only once finished." },
+    { "MissionCount", "integer", "Number of missions (3)." },
+    { "CatchCount", "integer", "Number of catch positions (60)." },
+}
+for _, spec in ipairs(voyageProperties) do
+    add("live", "OceanVoyage." .. spec[1], "voyage." .. spec[1], "property",
+        "voyage." .. spec[1] .. ": " .. spec[2], spec[3], nil,
+        { row("value", spec[2], spec[3]) }, nil, "OceanVoyage." .. spec[1])
+end
+add("live", "OceanVoyage.GetMission", "voyage.GetMission", "function",
+    "voyage:GetMission(index: integer): integer?, integer?", "Missions 1-3 with their progress.",
+    { row("index", "integer", "1 to MissionCount.") },
+    { row("missionId", "integer?", "IKDPlayerMissionCondition row ID."), row("progress", "integer?", "Progress so far.") },
+    nil, "OceanVoyage.GetMission")
+add("live", "OceanVoyage.GetCatch", "voyage.GetCatch", "function",
+    "voyage:GetCatch(index: integer): integer?, integer?, integer?, integer?", "Your catches: 20 per stop, normal fish first, then the spectral current's.",
+    { row("index", "integer", "1 to CatchCount.") },
+    { row("itemId", "integer?", "Nil while none was caught."), row("amount", "integer?", "Caught, large ones included."),
+        row("large", "integer?", "Large ones; each pays twice."), row("points", "integer?", "Points of this fish.") },
+    nil, "OceanVoyage.GetCatch")
 add("live", "Fishing.GetBait", "GetBait", "function",
     "Fishing.GetBait(): integer?", "Selected bait Item ID.",
     nil, { row("itemId", "integer?", "Nil without bait or character data.") }, nil, "Fishing.GetBait")
@@ -237,6 +270,30 @@ function FishingApiExplorer.Apply(app, state, pending)
     end
 end
 
+local function describeMissions(voyage)
+    local parts = {}
+    for index = 1, voyage.MissionCount do
+        local id, progress = voyage:GetMission(index)
+        if id then
+            parts[#parts + 1] = display(id) .. ": " .. display(progress)
+        end
+    end
+    return #parts > 0 and table.concat(parts, ", ") or "none"
+end
+
+-- The first caught fish only: the list grows to 60.
+local function describeCatches(voyage)
+    local kinds, first = 0, nil
+    for index = 1, voyage.CatchCount do
+        local itemId, amount, large, points = voyage:GetCatch(index)
+        if itemId then
+            kinds = kinds + 1
+            first = first or (itemText(itemId) .. " x" .. display(amount) .. " (" .. display(large) .. " large), " .. display(points) .. " points")
+        end
+    end
+    return kinds > 0 and (kinds .. " kinds, first: " .. first) or "none"
+end
+
 local function describeLanes(spear)
     local parts = {}
     for index = 1, spear.FishCount do
@@ -270,6 +327,15 @@ function FishingApiExplorer.Refresh(app, state)
     else
         app.live["FishingRod.GetSwimBait"] = "nil"
     end
+
+    local voyageOk, voyage = app:CheckedCall("Fishing", "Fishing.GetVoyage", Fishing.GetVoyage)
+    voyage = voyageOk and voyage or nil
+    app.live["Fishing.GetVoyage"] = voyage and "Available" or "nil"
+    for _, spec in ipairs(voyageProperties) do
+        app.live["OceanVoyage." .. spec[1]] = voyage and display(voyage[spec[1]]) or "nil"
+    end
+    app.live["OceanVoyage.GetMission"] = voyage and describeMissions(voyage) or "nil"
+    app.live["OceanVoyage.GetCatch"] = voyage and describeCatches(voyage) or "nil"
 
     local baitOk, bait = app:CheckedCall("Fishing", "Fishing.GetBait", Fishing.GetBait)
     app.live["Fishing.GetBait"] = baitOk and itemText(bait) or "Unavailable"

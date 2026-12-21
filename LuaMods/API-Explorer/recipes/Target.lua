@@ -7,8 +7,8 @@ Target reads and sets the player's targets (hard, soft, focus, mouse-over) and i
 with objects: talking to an NPC, opening a gathering point, using an aetheryte. Most tasks
 start with `Target.Get`, `Target.Set` and `Target.Interact`; find the object first with
 `Entities.CreateQuery` and `Entities.Iterate`. Needs a character in game. Interact on
-foot, within reach and not in an event; it may answer Turning or NotReady, which means
-call again on a later update.]], {
+foot and not in an event; it may answer Turning or NotReady, which means call again on a
+later update, or OutOfRange, which means walk closer first.]], {
     {
         id = "TargetNearestNpc",
         title = "Target the nearest NPC with a name",
@@ -46,7 +46,7 @@ end]],
     {
         id = "TalkToNpc",
         title = "Talk to an NPC",
-        summary = "Interact with an NPC by object ID, on foot and within reach; Turning and NotReady mean the game is not done yet, so call again.",
+        summary = "Interact with an NPC by object ID, on foot; Turning and NotReady mean the game is not done yet, so call again, and OutOfRange means walk closer.",
         uses = { "Target.Interact", "Entities.Get", "Player.HasCondition" },
         example = [[
 -- npcObjectId: the ObjectId you kept from Entities.Iterate. Returns nil while working.
@@ -66,9 +66,9 @@ local function TalkStep(npcObjectId)
         return nil -- the player turns toward it or the game is busy; call again
     end
     if not submitted then
-        return false, status -- Rejected: out of reach or not in sight
+        return false, status -- OutOfRange: walk closer; Rejected: the game started nothing
     end
-    return nil -- wait until the event condition shows
+    return nil -- started: Player.GetInteractionState() is "Starting", then "Running"
 end]],
     },
     {

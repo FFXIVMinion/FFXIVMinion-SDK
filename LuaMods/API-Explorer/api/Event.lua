@@ -17,6 +17,11 @@ local monitoredGroups = {
             { "TargetableChanged", "objectId, targetable" },
             { "StatusGained", "objectId, statusId, param, sourceObjectId" },
             { "StatusLost", "objectId, statusId" },
+            { "TransformationChanged", "objectId, previous, current" },
+            { "ModelChanged", "objectId, previous, current" },
+            { "VisibilityChanged", "objectId, visible" },
+            { "EventStateChanged", "objectId, previous, current" },
+            { "TimelineChanged", "objectId, slot, previous, current" },
         },
     },
     {
@@ -26,9 +31,11 @@ local monitoredGroups = {
         },
     },
     {
-        name = "GameGUI", summary = "Chosen item context menu entries of GameGUI.AddItemMenuEntry.",
+        name = "GameGUI", summary = "Chosen item context menu entries of GameGUI.AddItemMenuEntry; {market} prices an item menu or tooltip showed as unknown or old; the entry the player chose in a game menu, Yes/No or input window.",
         events = {
             { "ItemMenuSelected", "entryId, containerType, slot" },
+            { "ItemPriceWanted", "itemId" },
+            { "MenuChosen", "addon, index, text, value" },
         },
     },
 }

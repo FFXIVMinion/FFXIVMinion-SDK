@@ -63,6 +63,7 @@ local generalReaders = {
     { "GetItemLevel", "integer?", "Current item level.", "itemLevel" },
     { "GetReviveState", "integer?", "ReviveState value.", "state" },
     { "GetReviveStateName", "string?", "Revive state name.", "name" },
+    { "GetInteractionState", "string?", "How far your interaction got: Dismounting, Selecting (an NPC's list of quests), Starting (sent, the server has not answered), Running (an event runs), or nil.", "state" },
     { "GetBusyReason", "string?", "What keeps you from acting now (zoning, a cutscene, a talk, dead, LockActions), or nil.", "reason" },
     { "GetStatusLock", "string?", "Status lock on you now: Actions (Stun, Sleep, Down for the Count) or Movement (Bind), or nil.", "lock" },
     { "GetRevivePrompt", "string?", "Revive question shown: ReturnHome (after death) or AcceptRaise; answer with Player.AnswerReturnHome or Player.AnswerRaise.", "kind" },

@@ -555,28 +555,82 @@ A local addon in `LuaMods/` is free and stays on your machine. To sell or share
 it, it is published through the FFXIVMinion store as a protected package; the same
 code runs in both forms.
 
-- **Who can publish.** Store developers are invited; there is no open sign-up.
-  The terms are agreed with FFXIVMinion when a developer is admitted.
+- **Who can publish.** Two levels. Store developers are invited and may sell;
+  their terms are agreed with FFXIVMinion when they are admitted. Community
+  creators sign up themselves on the website's account page and publish free
+  addons; see "Community addons" below.
 - **What is admitted.** An addon must extend MinionCore, not replace part of
   it. Paid addons may cover endgame combat routines, PvP routines, raid tools
-  for the current tier, and finite side content MinionCore does not cover.
-  Questing, levelling, story and normal duty routes, crafting, gathering,
-  retainers, market and casual combat routines are not admitted. Utilities and
-  developer libraries are free only.
-- **Review.** FFXIVMinion reviews every addon before it is listed.
+  for the current tier, finite side content MinionCore does not cover, and
+  order tools (large orders, production planning) on top of "Get items".
+  Questing, levelling, story and normal duty routes, other crafting and
+  gathering, retainers, market, relics outside field operations, collecting
+  and casual combat routines are not admitted. Utilities and developer
+  libraries are free only.
+- **Price.** Sold once or, for content that changes with every patch, as a
+  subscription of at least 180 days.
+- **Review.** FFXIVMinion reviews every addon before it is listed and refuses
+  one that averages more than 1 ms per call in normal use.
 - **Delivery.** Store addons are delivered as protected packages that cannot
   be read; the same code runs local and published.
 - **Store only.** Invited developers sell FFXIVMinion addons only through the
   store.
-- **Needs Premium.** An addon that runs unattended (relic chains, Blue Mage
-  farming, field operations) is marked "Needs Premium" by FFXIVMinion; one the
-  player drives (combat routines, raid reactions, PvP) is not. A marked addon
-  is delivered only while the buyer has Premium (a subscription or a running
-  Premium trial); without it the addon is paused and the licence stays.
+- **Needs Premium.** An addon that runs unattended (field operations, treasure
+  maps, Blue Mage farming) or does what a Premium module does is marked "Needs
+  Premium" by FFXIVMinion; one the player drives (combat routines, raid
+  reactions, PvP) is not. A marked addon is delivered only while the buyer has
+  Premium (a subscription or a running Premium trial); without it the addon is
+  paused and the licence stays.
 - **Licence terms.** Developers must hold the rights to everything they
   publish and describe their addons accurately (Terms, section 9 "Acceptable
   use", on the website's Legal page). The launcher, runtime and delivered
   addons are licensed, not sold, and may not be reverse engineered.
+
+### Community addons
+
+- **Becoming a creator.** The account needs a paid Premium purchase at least
+  30 days old (a trial does not count) and a verified email address.
+  `minion_creator_overview` shows `eligibility` with the reason when it is
+  not met.
+- **Rules.** A community addon is always free, is marked "Community" in the
+  store and needs Premium to run. The addon's module name is unique in the
+  store and cannot change after the first version.
+- **Limits.** 10 addons per creator; 5 publishes per addon and 10 per account
+  in 24 hours, failed ones included.
+- **Approval.** Every version waits until FFXIVMinion approves it, unless the
+  creator has been set to auto approve. Nobody receives a waiting or rejected
+  version. Questions and the decision arrive in the version's message thread
+  and by email; answer in the thread.
+- **Store page.** Name, description, tags and icon are free to edit until the
+  addon is listed; afterwards FFXIVMinion changes them on request.
+- **Blocked functions.** A few functions refuse a community addon with
+  "`<name>` is not available to community addons": reloading or unloading
+  the runtime, registering an engine, selecting or changing other addons'
+  modes and routines, global settings (font size, language, login, inventory
+  and reaction settings of the profile), the clipboard read and the log file
+  functions. They are marked "Not available to community addons." in the SDK
+  declarations. A local addon in `LuaMods/` is not limited, so test the
+  refusals by reading the declarations, not by a local run.
+- **Reports.** Every store addon has a Report button on its store page, in
+  the launcher's Addons tab and in the in-game Addon Manager.
+
+### Publishing with tools
+
+The launcher's Developer page publishes a local addon folder without GitHub;
+the same actions are tools, for developers and community creators alike.
+
+1. `minion_creator_overview`: `mayPublish`, the account's addons with their
+   `productId`, the limits, and `localAddons` (folders under `LuaMods` with
+   a `module.def`). A new addon is created on the Developer page first.
+2. `minion_creator_publish` with `productId` and `addonFolder`: uploads
+   `module.def`, `.lua`, `.json`, `.md` and `.png` files (200 files, 512 KiB
+   per file, 2 MiB in total); other files are left out and listed. Never
+   repeat a publish automatically; each one counts against the limits.
+3. `minion_creator_publish_job` with the `jobId` until `finished`. A failed
+   build carries the compiler's error. `versionState` is `waiting` or
+   `approved`.
+4. `minion_creator_messages` with the `versionId`: read the review thread,
+   or answer with `body`.
 
 ## Your own notes
 

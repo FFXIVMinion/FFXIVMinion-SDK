@@ -19,7 +19,7 @@ the result from game readings, never from your own code's claims.
 | [premium-and-store.md](premium-and-store.md) | What runs on Free, feature checks, locked content, publishing rules. |
 | [game-facts-movement.md](game-facts-movement.md) | Navigation, jumps, flight, water, event ranges, travel. |
 | [game-facts-interaction.md](game-facts-interaction.md) | Interacting, menus, event windows, unknown windows, error text, cutscenes. |
-| [game-facts-items-and-markets.md](game-facts-items-and-markets.md) | Item use, counting, moving items, shops, market board, retainers, gear, job changes, treasure maps, crafting. |
+| [game-facts-items-and-markets.md](game-facts-items-and-markets.md) | Item use, counting, moving items, shops, market board, retainers, gear, job changes, treasure maps, fishing, crafting. |
 | [game-facts-quests.md](game-facts-quests.md) | Quest objects, quest items, escorts, vehicles, quest battles, FATE quests, leves, societies. |
 | [game-facts-duties-and-fights.md](game-facts-duties-and-fights.md) | Duty Finder, duty routes, enemies, allies, mechanics, deep dungeons. |
 | [game-facts-login-and-lobby.md](game-facts-login-and-lobby.md) | Login rules, character selection, error dialogs, free trial accounts. |

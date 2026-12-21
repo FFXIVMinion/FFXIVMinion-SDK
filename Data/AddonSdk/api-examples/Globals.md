@@ -27,7 +27,8 @@ function OnLoad()
     if not require("helpers/format") then
         warn("helpers/format.lua is missing")
     end
-    if not RegisterSidebarPanel({ title = "My addon", tooltip = "Status of my addon", icon = Icons.Robot }) then
+    -- color tints the glyph; iconId (a game icon) or image (a PNG of the addon) replace it.
+    if not RegisterSidebarPanel({ title = "My addon", tooltip = "Status of my addon", icon = Icons.Robot, color = "teal" }) then
         err("No sidebar panel")
     end
     log("Loaded " .. _ADDON)

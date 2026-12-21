@@ -44,6 +44,10 @@ Observed: 2026-11-04 to 2026-12-16, game 7.57 to 7.58 (Global). Facts may change
   about 10 s and go on with the route.
 - Treasure coffers in alliance raids: only your alliance's coffer opens, all
   stay targetable. Try twice, then leave them.
+- The object at a duty's start that takes a revived player back to the group
+  is named "Shortcut" in many duties. The YoRHa alliance raids use an access
+  point instead (EObj 2010799, 2011120, 2011471), and their checkpoints on the
+  way carry the same name: match the ID there.
 
 ## Enemies
 

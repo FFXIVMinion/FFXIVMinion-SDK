@@ -4,6 +4,22 @@ Continues `GameGUI.md`, which has the orientation and recipes.
 
 ## Shown in recipes (continued)
 
+- `GameGUI.GetWorkshopQuestion(index)`: Which workshop question the visible SelectYesno asks, by its sheet text: "enterEstate" (Warp 131148), "repair" (Addon 6587) or "buyCredit" (Addon 3473). See recipe "Read the prompts on screen".
+- `GameGUI.GetWorkshopMaps(index)`: Reads the submarine map selection (SubmarineExplorationMapSelect). See recipe "Send a submarine and collect its report".
+- `GameGUI.GetWorkshopPlanner(index)`: Reads the submarine voyage planner (AirShipExploration). See recipe "Send a submarine and collect its report".
+- `GameGUI.GetWorkshopVoyagePreview(index)`: Reads the voyage preview (AirShipExplorationDetail) before deploying. See recipe "Send a submarine and collect its report".
+- `GameGUI.GetWorkshopVoyageResult(index)`: Reads a returned voyage's report (AirShipExplorationResult). See recipe "Send a submarine and collect its report".
+- `GameGUI.GetWorkshopParts(index)`: Reads a vessel's parts window (CompanyCraftSupply). See recipe "Repair parts and spend company credits".
+- `GameGUI.GetCompanyCreditShop(index)`: Reads the company credit shop (FreeCompanyCreditShop): the credits and its first row. See recipe "Repair parts and spend company credits".
+- `GameGUI.SelectWorkshopMap(mapId, index)`: Chooses a map in the submarine map selection; its planner opens. See recipe "Send a submarine and collect its report".
+- `GameGUI.SelectWorkshopSectors(rows)`: Selects the planner's sectors in voyage order: the game's click on the last row with the earlier ones selected (an event to the SubmersibleExploration agent). See recipe "Send a submarine and collect its report".
+- `GameGUI.PreviewWorkshopVoyage(rows)`: Opens the preview (AirShipExplorationDetail) of the selected sectors. See recipe "Send a submarine and collect its report".
+- `GameGUI.DeployWorkshopVoyage(index)`: Deploys the previewed voyage: the vessel leaves and the ceruleum tanks are used. See recipe "Send a submarine and collect its report".
+- `GameGUI.FinalizeWorkshopVoyage(index)`: Finalizes a returned voyage's report: the rewards go to the bags. See recipe "Send a submarine and collect its report".
+- `GameGUI.RepairWorkshopPart(part)`: Repairs a part of the parts window in repair mode (an event to the SubmersibleParts agent); the game asks to confirm (GameGUI.GetWorkshopQuestion "repair"). See recipe "Repair parts and spend company credits".
+- `GameGUI.CloseWorkshopParts(index)`: Closes a vessel's parts window (CompanyCraftSupply). See recipe "Repair parts and spend company credits".
+- `GameGUI.BuyCompanyCreditItem(row, quantity)`: Buys items of a company credit shop row (an event to the FreeCompanyCreditShop agent); the game asks to confirm ("buyCredit"). See recipe "Repair parts and spend company credits".
+- `GameGUI.CloseCompanyCreditShop(index)`: Closes the company credit shop (FreeCompanyCreditShop). See recipe "Repair parts and spend company credits".
 - `GameGUI.CloseQuickSynthesis(index)`: Closes the quick synthesis window (SynthesisSimple, its close callback). See recipe "Close windows by name".
 - `GameGUI.GetSupplyMissions(index)`: Reads the Grand Company supply list (GrandCompanySupplyList), which the Personnel Officer's first menu option opens. See recipe "Deliver supplies and exchange seals".
 - `GameGUI.SelectSupplyTab(tab, index)`: Shows a tab of the Grand Company supply list. See recipe "Deliver supplies and exchange seals".
@@ -53,3 +69,7 @@ Continues `GameGUI.md`, which has the orientation and recipes.
 - `GameGUI.AdvanceTalk(index)`: Advances the visible Talk window to its next line through its callback, as the game's own click does. See recipe "Answer menus, talk and prompts".
 - `GameGUI.GetPointCount(index)`: The number of points the visible PointMenu window offers: spots of a quest event's scene the player is asked to look at, such as "View the stone pillars." API-Lib helper. See recipe "Answer menus, talk and prompts".
 - `GameGUI.ChoosePoint(point, index)`: Looks at a point of the PointMenu window, as the game's own click does; the event then talks about it and shows the menu again until every point was seen. See recipe "Answer menus, talk and prompts".
+
+## No example yet
+
+- `GameGUI.CloseOceanFishingResult(index)`: Closes the result window of an ocean fishing voyage (IKDResult). (Needs API-Lib)

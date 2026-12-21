@@ -140,27 +140,63 @@ end]],
     {
         id = "ItemMenuEntry",
         title = "Add an entry to the item menu",
-        summary = "An entry in the right-click menu of bag stacks that reports the stack it was chosen on.",
-        uses = { "GameGUI.AddItemMenuEntry", "Event.On", "Inventory.GetSlot", "GameGUI.RemoveItemMenuEntry" },
+        summary = "Your own lines in the right-click menu of bag stacks: one on every stack, one only on high-quality meals.",
+        uses = { "GameGUI.AddItemMenuEntry", "Inventory.NormalizeItemId", "GameGUI.RemoveItemMenuEntry" },
         example = [[
-local entryId, handle = nil, nil
+local MEAL = 46 -- ItemUICategory row ID of meals
+local showId, mealId = nil, nil
 
--- Call from OnLoad; the entry is removed when the addon unloads.
-local function AddEntry()
-    entryId = GameGUI.AddItemMenuEntry("Show item ID")
-    handle = Event.On(Event.GameGUI.ItemMenuSelected, function(chosenId, containerType, slot)
-        if chosenId == entryId then
-            local stack = Inventory.GetSlot(containerType, slot) -- it may have moved since
-            log("Item " .. tostring(stack and stack.ItemId))
-        end
+-- Runs on the next update after the click, with the stack it was chosen on.
+local function ShowItem(stack)
+    log(("Item menu: item %d x%d"):format(Inventory.NormalizeItemId(stack.ItemId), stack.Quantity))
+end
+
+-- Call from OnLoad; the entries are removed when the addon unloads.
+local function AddEntries()
+    showId = GameGUI.AddItemMenuEntry("Show item ID", ShowItem)
+    mealId = GameGUI.AddItemMenuEntry("Plan this meal", function(stack)
+        log("Item menu: meal " .. Inventory.NormalizeItemId(stack.ItemId))
+    end, { ItemUICategories = { MEAL }, IsHQ = true })
+    if not showId or not mealId then
+        log("Item menu: no room for another entry")
+    end
+end
+
+local function RemoveEntries()
+    if showId then
+        GameGUI.RemoveItemMenuEntry(showId)
+    end
+    if mealId then
+        GameGUI.RemoveItemMenuEntry(mealId)
+    end
+    showId, mealId = nil, nil
+end]],
+    },
+    {
+        id = "ItemTooltipLine",
+        title = "Add lines to the item tooltip",
+        summary = "Your own lines below an item's description in the hover tooltip: its market value on every item, a note only on meals, and a log of missing prices.",
+        uses = { "GameGUI.AddItemTooltipLine", "Event.On", "GameGUI.RemoveItemTooltipLine" },
+        example = [[
+local MEAL = 46 -- ItemUICategory row ID of meals
+local lineIds = {}
+
+-- Call from OnLoad; the lines are removed when the addon unloads.
+local function AddTooltipLines()
+    -- {market} is the hovered stack after tax: "~" marks an old price, "?" an unknown one.
+    lineIds.market = GameGUI.AddItemTooltipLine("Market: {market} gil")
+    lineIds.meal = GameGUI.AddItemTooltipLine("Plan it as a meal", { ItemUICategories = { MEAL } })
+    -- A price source fetches the item's price and stores it with Market.SetKnownPrice;
+    -- the item's next tooltip shows it.
+    Event.On(Event.GameGUI.ItemPriceWanted, function(itemId)
+        log("Tooltip: no fresh market price for item " .. itemId)
     end)
 end
 
-local function RemoveEntry()
-    if entryId then
-        GameGUI.RemoveItemMenuEntry(entryId)
-        Event.Off(handle)
-        entryId, handle = nil, nil
+local function RemoveTooltipLines()
+    for name, lineId in pairs(lineIds) do
+        GameGUI.RemoveItemTooltipLine(lineId)
+        lineIds[name] = nil
     end
 end]],
     },
@@ -364,7 +400,7 @@ end]],
         summary = "Functions for a retainer's gil window, its venture report and the venture window, and closing its inventory.",
         uses = { "GameGUI.SwitchRetainerGilMode", "GameGUI.SetRetainerGil", "GameGUI.ConfirmRetainerGil",
             "GameGUI.CollectVenture", "GameGUI.ReassignVenture", "GameGUI.AssignVenture", "GameGUI.DeclineVenture",
-            "GameGUI.CloseRetainerInventory" },
+            "GameGUI.IsRetainerInventoryOpen", "GameGUI.CloseRetainerInventory" },
         example = [[
 -- The gil window opens in withdraw mode; entrust switches it first (the amount resets to 0).
 local function MoveGil(amount, entrust)
@@ -389,8 +425,12 @@ local function RedoVenture(again)
     return GameGUI.CollectVenture()
 end
 
+-- Either layout of the retainer's inventory (Normal or Expanded).
 local function CloseInventory()
-    return GameGUI.CloseRetainerInventory()
+    if GameGUI.IsRetainerInventoryOpen() then
+        return GameGUI.CloseRetainerInventory()
+    end
+    return false, "Unavailable"
 end]],
     },
     {
@@ -499,8 +539,10 @@ end]],
             "GameGUI.SelectExchangeCategory", "GameGUI.ExchangeCompanyItem", "GameGUI.CloseCompanyExchange" },
         example = [[
 -- tab: 0 Supply, 1 Provisioning. One step per update; returns false when nothing is left.
+local rowsBefore, delivered = 0, false
 local function SupplyStep(tab)
     if GameGUI.IsWindowVisible("GrandCompanySupplyReward") then
+        delivered = true
         return GameGUI.DeliverSupply()
     end
     if GameGUI.IsWindowVisible("Request") then
@@ -511,11 +553,15 @@ local function SupplyStep(tab)
     if not list then
         return false, "supply list closed"
     end
-    if list.Tab ~= tab then
+    -- After a delivery the list still shows the delivered row, but a row sent
+    -- counts without it: choose the tab again until the list is shorter.
+    if list.Tab ~= tab or (delivered and #list.Rows >= rowsBefore) then
         return GameGUI.SelectSupplyTab(tab)
     end
+    delivered = false
     for _, mission in ipairs(list.Rows) do
         if Inventory.GetItemCount(mission.ItemId) >= mission.Count then
+            rowsBefore = #list.Rows
             return GameGUI.SelectSupplyMission(mission.Row)
         end
     end

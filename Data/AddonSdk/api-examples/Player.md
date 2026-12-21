@@ -144,3 +144,7 @@ log("Carpenter desynthesis level " .. tostring(Player.GetDesynthesisLevel(CARPEN
 - `Player.GetRevivePrompt(index)`: The revive question the SelectYesno window asks: "Return to <home point>?" after death (ReturnHome; its buttons read OK and Wait) or "Accept Raise from <name>?" (AcceptRaise). See recipe "Answer the revive prompt after death".
 - `Player.AnswerReturnHome(returnHome, index)`: Answers "Return to <home point>?" after death: true presses OK (return to the home point), false presses Wait (stay and wait for a raise). See recipe "Answer the revive prompt after death".
 - `Player.AnswerRaise(accept, index)`: Accepts or declines a raise ("Accept Raise from <name>?"). See recipe "Answer the revive prompt after death".
+
+## No example yet
+
+- `Player.GetInteractionState()`: How far an interaction of the player got, by the test the game itself makes before it starts another: "Dismounting" (an interaction waits until the player is off the mount), "Selecting" (the game's own list of an object's events, such as an NPC's quests, is open or opening; it sets no condition), "Starting" (the game sent an event start and the server has not answered), "Running" (an event runs: a talk, a menu, a shop, a cutscene's event).

@@ -79,7 +79,7 @@ restarts. Bad fields raise; `false` means the limit is reached.
 | `id` | string | Local ID, see Limits. |
 | `name` | string | Card and picker text, up to 48 bytes. |
 | `description` | string? | One line under the name, up to 160 bytes. |
-| `icon` | string? | One glyph from `Icons`. Default: a robot. |
+| `icon`, `iconId`, `color`, `background`, `group` | | How its tile looks and where it stands, see Look and own section. |
 | `allowsCombat` | boolean? | False: the combat routine never runs while this mode runs. Default true. |
 | `runsInLobby` | boolean? | True: Start also works on the title screen and in character selection. Default false. |
 | `OnUpdate` | function | Every update while the mode runs, before the routine. Required. |
@@ -161,8 +161,8 @@ runs restarts it.
 
 ```lua
 Modes.SetChoices("walk", {
-    { id = "line", name = "Back and forth", icon = Icons.Route, group = "Walk example" },
-    { id = "square", name = "Square", icon = Icons.ArrowsSpin, group = "Walk example" },
+    { id = "line", name = "Back and forth", icon = Icons.Route, color = "green" },
+    { id = "square", name = "Square", icon = Icons.ArrowsSpin, color = "blue" },
 })
 ```
 
@@ -171,12 +171,53 @@ Modes.SetChoices("walk", {
 | `id` | Unique in the list. |
 | `name` | Tile and card text, up to 48 bytes. |
 | `description` | Tooltip, up to 160 bytes. |
-| `icon` | Glyph from `Icons`; default the mode's. |
+| `icon`, `iconId`, `image`, `color`, `background`, `group` | The choice's own look; what it leaves out comes from its mode. Its own `icon`, `iconId` or `image` replaces the mode's picture. |
 | `badge` | Glyph from `Icons` in the tile's corner, such as `Icons.Lock`. |
-| `group` | Picker heading, up to 32 bytes. Groups keep their first order; tiles sort by name. |
 
 An empty list shows the mode's own tile again. Changing the list never
 restarts the mode.
+
+### Look and own section
+
+Optional fields of `Modes.Register`, of each choice and of
+`QuestProfiles.Register`:
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `icon` | string | One glyph from `Icons`. Default: a robot for a mode, MinionCore's plan glyph for a plan. |
+| `iconId` | integer | A game icon (1 to 1999999) instead of the glyph, such as `Items.GetItemIconId(itemId)`. The glyph shows until it is loaded and when there is none with this ID. |
+| `image` | string | A PNG file of your addon instead of `iconId` and the glyph, drawn as a square: its path in the addon folder, such as `"images/maps.png"`. At most 512 KiB and 128 x 128 pixels; any smaller size works, and 64 x 64 stays sharp at every UI scale. A missing or bad file raises. |
+| `color` | string or integer | The glyph's color: an `IconColors` name (`"red"`) or `0xAARRGGBB` (alpha ignored). |
+| `background` | string or integer | The tile's fill, same values. The text turns dark on a light fill. |
+| `group` | string | The section's heading, up to 32 bytes. |
+
+Entries with the same `group` share one section, whichever mode or addon they
+come from. Give all your modes, choices and plans the same text and they stand
+together under your heading:
+
+```lua
+Modes.Register({ id = "maps", name = "Treasure maps", OnUpdate = update, icon = Icons.Map, color = "yellow", group = "My pack" })
+QuestProfiles.Register({ id = "MyAddon.daily", data = json, iconId = 60561, background = 0xFF24364A, group = "My pack" })
+```
+
+The mode card, the bar's section button and the sidebar's MinionCore entry
+show the chosen entry's look. Text-only places, such as window titles, menus
+and tooltips, show its glyph, so give an `icon` also with an `image`. Images
+are read once per addon load: reload the addon after editing one. A published
+addon carries its PNG files in its package.
+
+- Tiles without a group stand at the top, then MinionCore's sections, then
+  the addons' in the order their groups first appear; tiles in a section are
+  sorted by name. The first group of a mode with choices is shown in full;
+  every other section shows five rows and then scrolls.
+- The chosen tile always has the accent fill and a plain glyph, so do not use
+  a color as the only sign of a state; use `badge`.
+- `group = "MinionCore"` raises: that heading is MinionCore's own.
+- Colors are for telling your entries apart. Give one section one or two
+  colors, not one per tile, and prefer `IconColors`, which are chosen for the
+  dark UI.
+- `Modes.List` and `QuestProfiles.List` return the fields; colors as
+  `0xFFRRGGBB`.
 
 ### Published settings
 
@@ -278,6 +319,7 @@ from the MinionCore panel:
 | What | Where |
 | --- | --- |
 | Starting it | One mode (`Modes.Register`); its activities are choices (`Modes.SetChoices`), such as one Field Operations mode with Eureka, Bozja and Occult Crescent. Never a Start button of your own. |
+| Its heading in the picker | One `group` text for its mode, choices and plans, such as the pack's name (Look and own section). |
 | Its settings | The mode's section, in `SettingRows`; one-off actions on a row with `SettingRows.IconButton`. |
 | Its bigger windows | Sidebar panels opened from the section's tool row (`tools`, at most 4) or the card's `button`. |
 | Combat | A routine (`Routines.Register`), fight plans (`Plans.Register`) and automated reactions, picked in the panel's combat row. |
@@ -294,11 +336,16 @@ Rules for addons sold in the store, on top of the table above.
 **What a pack may cover.** MinionCore's shared base stays MinionCore's:
 quests and unlocks, Level up (FATEs, leves, Hunting Log, Grand Company
 missions), story and normal duties, getting items (gathering, crafting,
-buying), retainers and market selling. No store addon replaces or copies
-them, also not with Premium. A pack goes deeper where MinionCore has a basic
-version (Deep Dungeon, fishing, Gold Saucer) or covers what MinionCore does
-not (field operations, relics, Blue Mage, treasure maps, hunts, Island
-Sanctuary, endgame combat, raid tools, PvP).
+buying), retainers, market selling, relics and collecting. No store addon
+replaces or copies them, also not with Premium. A pack goes deeper where
+MinionCore has a basic version (Deep Dungeon, fishing, Gold Saucer) or covers
+what MinionCore does not (field operations with the relic steps inside them,
+Blue Mage, Beastmaster, treasure maps, hunts, endgame combat, raid tools,
+PvP).
+
+Order tools are the one exception for getting items: a pack may add large
+orders and production planning on top of MinionCore's "Get items". It needs
+Premium and uses MinionCore's own travel, gathering and crafting.
 
 **When it needs Premium.** A pack that runs unattended, or does what a
 Premium module does, is marked "Needs Premium" (see Premium below). A pack
@@ -318,6 +365,19 @@ the player drives (combat routines, raid tools, PvP) runs on Free.
    another store product.
 5. Use MinionCore's services instead of your own: travel (`travel` surface),
    combat through routines, mechanics as fight plans, prerequisites as plans.
+
+**How it is sold.** Once, or as a subscription for content that changes with
+every patch (endgame routines, PvP, raid tools). A subscription runs at least
+180 days: offer 6 months, a year or both. The duration of an offer that was
+sold is fixed; add a new offer for another duration. Subscribers keep the price
+they subscribed at: a higher price applies to new buyers only, and a sale price
+stays with everyone who subscribes or renews during the sale. A raid product
+holds all current fights.
+
+**How fast it must be.** Review refuses an addon that averages more than 1 ms
+per call in normal use. The in-game Addons page shows the average and marks
+1 ms as slow. Only your own event handlers count; fight plans, plans and data
+routines run in MinionCore's engine.
 
 **A missing game function.** API-Lib and the native API are maintained for
 every addon. Request a function you need (what it should
@@ -432,6 +492,7 @@ to 100 yalms.
 | `buttonShows` | `action?`, `shows` | The action's button shows that action now. |
 | `status` | `on` (`self`, `target`, `actionTarget`, `party`), `statusId`, `state` (`present`, `missing`, `below`, `missingOrBelow`, `stacksAtLeast`), `seconds?`, `stacks?`, `anySource?`; for `party` also `atLeast?`, `hpBelow?`, `maxDistance?` | The status matches; only your own unless `anySource`. |
 | `targetHp`, `selfHp`, `selfMp` | `atLeast?`, `below?` | The percent matches. |
+| `killTime` | `atLeast?` or `below?` | Seconds the target still lives at its HP loss of the last 15 s; without an estimate it counts as long-lived (`atLeast` holds, `below` fails). |
 | `combo` | `after` | The game's combo continues from that action. |
 | `charges` | `action?`, `atLeast?` or `full?` | Enough charges, or all of them. |
 | `cooldown` | `action?`, `readyWithin`, `is?` | Ready within that many seconds (`is` false: not). |
@@ -444,6 +505,14 @@ to 100 yalms.
 | `raiseNeeded` | `is?`, `action?` | A dead member within 30 yalms nobody raises yet. |
 | `level` | `atLeast?` or `below?` | The synced level matches. |
 | `pullTime` | `atLeast?`, `below?` | Seconds since the pull started. |
+| `countdown` | `atMost` | A pull countdown runs with at most that many seconds left. |
+
+While a pull countdown runs, attacks wait for its zero (a cast starts so that
+it ends there) and other `ogcd` entries wait for the pull; an entry with a
+`countdown` condition goes at its own time. Action ID 4000000000 is the
+potion, an ability in every PvE kit: the engine uses the carried medicine
+with the most main attribute for the job (`Inventory.FindPotion`) in its
+place, and the entry waits while none is carried.
 
 Intents are needs a fight plan or a mode asks for without naming an action:
 `mitigation`, `invulnerability`, `protectMember`, `partyMitigation`,
@@ -463,9 +532,8 @@ only with `allowCopy`; their JSON is never handed to you.
 
 MinionCore asks the running routine for intents when enemies cast and when
 the player's HP is low, in every mode; there is no switch. Read and change
-them through the `automatedReactions` surface: `get`, `listRules`,
-`listDiscoveries`, `knowledge`, and with the `registration` and `revision`
-tokens of a fresh `get`: `configure`, `reaction`, `label`, `forget`. The
+them through the `automatedReactions` surface: `get`, `listRules`, and with the
+`registration` and `revision` tokens of a fresh `get`: `configure`, `reaction`. The
 fields and replies are listed at `Routines.CallEngine` in `FFXIVMinion.d.lua`.
 
 ```lua
@@ -478,7 +546,7 @@ return Routines.CallEngine("automatedReactions", { op = "reaction",
 A stale token changes nothing (`stale_registration`, `stale_revision`). Put
 back what you changed (`change = "reset"` returns an action to the catalog).
 The shared thresholds are also published settings of every MinionCore mode:
-`reactionHealBelow`, `reactionMitigateBelow`, `reactionLearn`, `guideGoSound`.
+`reactionHealBelow`, `reactionMitigateBelow`, `guideGoSound`.
 
 ## Fight plans
 
@@ -516,7 +584,9 @@ The Plan mode runs **plans**; a plan has **tasks** (parts), a task has
 
 **Plans** are JSON documents (schema 2) in the `QuestProfiles` group: the
 player's files in `QuestProfiles/`, and plans addons register. A valid
-registered plan appears in the picker under "Other plans".
+registered plan appears in the picker under its `group`, or without one under
+"Other plans" (Look and own section has the other fields). The picker lists at
+most 64 plans: MinionCore's, then "Other plans", then the addons' own sections.
 
 ```lua
 QuestProfiles.Register({ id = "MyAddon.walk", data = [[
@@ -525,7 +595,7 @@ QuestProfiles.Register({ id = "MyAddon.walk", data = [[
     "steps": [
       { "id": "go", "action": "move", "at": { "territory": 132, "x": 30.0, "y": -8.0, "z": 25.0 } },
       { "id": "rest", "action": "wait", "seconds": 5 } ] } ] }
-]] })
+]], icon = Icons.Route, color = "green", group = "My pack" })
 ```
 
 A plan is `{ schema, id, name, note?, options?, runWhile?, parts }`; a part
@@ -544,7 +614,7 @@ stable. Steps that run free:
 | `useAction` | `actionId*`, `kind?` (`action`, `general`), `target?`, `at?`, `repeat?` |
 | `useItem` | `item*`, `target?`, `at?`, `onGround?` |
 | `useObject` | `objects?` (base IDs), `at?`, `range?`, `optional?` |
-| `defeat` | `targets?`, `count?`, `at?`, `exclude?`, `protect?` |
+| `defeat` | `targets?`, `count?`, `at?`, `clear?`, `seconds?` (with `clear`: how long no enemy is left, default 2), `exclude?`, `protect?` |
 | `defeatAttackers` | `seconds?`, `at?` |
 | `follow` | `target?`, `at*`, `distance?` |
 | `equip`, `gear`, `switchJob`, `switchCharacter`, `manual`, `runProfile` | `item*`; `itemLevel?`; `jobs?`; `character*`, `homeWorld*`; `text*`; `profile*` |
@@ -653,7 +723,7 @@ No addon can change them. Developer accounts have every feature on.
 
 | Feature IDs (one per MinionCore panel module) |
 | --- |
-| `quests`, `duties`, `deep-dungeon`, `fates`, `level-up`, `hunting-log`, `leves`, `societies`, `gc-missions`, `get-items`, `retainers`, `workshop`, `ishgard-restoration`, `cosmic-exploration`, `gold-saucer`, `travel`, `assist`, `party-follow`, `community` |
+| `quests`, `duties`, `deep-dungeon`, `fates`, `level-up`, `hunting-log`, `leves`, `societies`, `gc-missions`, `get-items`, `retainers`, `workshop`, `ishgard-restoration`, `cosmic-exploration`, `ocean-fishing`, `gold-saucer`, `travel`, `assist`, `party-follow`, `community` |
 
 The list also holds `auto-restart`, which only the launcher reads: its own
 restart of a crashed game and re-attach after a lost connection.

@@ -80,7 +80,7 @@ end
 
 A mode with two picker choices, a setting, a section in the panel, a combat hold while it talks and an avoided target; removed on unload.
 
-Changes game state. Uses `Modes.Register`, `Modes.SetChoices`, `Modes.GetChoice`, `Modes.HoldCombat`, `Modes.SetTargetHint`, `Modes.Unregister`.
+Changes game state. Uses `Modes.Register`, `Modes.SetChoices`, `Modes.GetChoice`, `Modes.HoldCombat`, `Modes.SetTargetHint`, `Modes.Unregister`, `Items.GetItemIconId`.
 
 ```lua
 local settings = { careful = true }
@@ -101,6 +101,7 @@ end
 function OnLoad()
     Modes.Register({
         id = "gather", name = "Gather", description = "Gathers what the list needs.", icon = Icons.Seedling,
+        group = "My pack", -- the heading its tiles stand under in the picker
         OnUpdate = GatherStep,
         OnStop = function() log("Gather stopped") end,
         settings = { { id = "careful", label = "Avoid strong enemies", type = "boolean" } },
@@ -108,10 +109,11 @@ function OnLoad()
         SetSetting = function(key, value) settings[key] = value return true end,
         section = { title = "Gather", OnDraw = function() GUI.Text("List: 3 items") end },
     })
-    -- Choices replace the mode's tile in the picker.
+    -- Choices replace the mode's tile in the picker and take its group.
+    -- image = "images/mine.png" would show a PNG of the addon (best 64 x 64) instead of icon and iconId.
     Modes.SetChoices("gather", {
-        { id = "mine", name = "Mining", icon = Icons.Hammer, group = "Gather" },
-        { id = "fish", name = "Fishing", icon = Icons.Water, group = "Gather" },
+        { id = "mine", name = "Mining", iconId = Items.GetItemIconId(5111), background = 0xFF24364A }, -- Iron Ore's picture
+        { id = "fish", name = "Fishing", icon = Icons.Water, color = "blue" },
     })
 end
 

@@ -22,7 +22,7 @@ end
 -- for each of these only.
 local knownFeatures = {
     "assist", "auto-restart", "community", "cosmic-exploration", "deep-dungeon", "duties", "fates", "gc-missions", "get-items",
-    "gold-saucer", "hunting-log", "ishgard-restoration", "level-up", "leves", "party-follow", "quests", "retainers",
+    "gold-saucer", "hunting-log", "ishgard-restoration", "level-up", "leves", "ocean-fishing", "party-follow", "quests", "retainers",
     "societies", "travel", "workshop",
 }
 

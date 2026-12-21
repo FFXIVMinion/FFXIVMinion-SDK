@@ -20,7 +20,7 @@ local group = {
             signature = "Modes.Register(definition: Api.Modes.Definition): boolean",
             summary = "Registers a mode for the MinionCore panel, with its settings and optional section (its own GUI).",
             sideEffect = "Registers a demo mode that only counts updates; it shows on the mode card. Selected, its section shows under the mode card and in the bar, its button beside the card, and two tools above the section: one runs OnClick, the other is lit while the Explorer window shows (a click hides it). It is removed again when you leave this page or the addon unloads.",
-            parameters = { row("definition", "Api.Modes.Definition", "id, name, description, icon, allowsCombat, runsInLobby, callbacks (OnUpdate, OnStart?, OnStop?, OnPause?, OnResume?, OnChoicePicked?(choiceId): only a player's click on a choice tile), settings and section = { title?, icon?, bar?, OnDraw(view), button? = { icon, tooltip?, OnClick() }, tools? = up to 4 { icon, tooltip?, panel? (a sidebar panel of this addon) or OnClick?() } }.") },
+            parameters = { row("definition", "Api.Modes.Definition", "id, name, description, the look (icon; iconId, a game icon instead of it; image, a PNG of the addon instead of both; color and background, an IconColors name or 0xAARRGGBB; group, the picker heading shared with every mode, choice and plan of the same text), allowsCombat, runsInLobby, callbacks (OnUpdate, OnStart?, OnStop?, OnPause?, OnResume?, OnChoicePicked?(choiceId): only a player's click on a choice tile), settings and section = { title?, icon?, bar?, OnDraw(view), button? = { icon, tooltip?, OnClick() }, tools? = up to 4 { icon, tooltip?, panel? (a sidebar panel of this addon) or OnClick?() } }.") },
             returns = { row("registered", "boolean", "False when the limit (8 per addon, 32 total) is reached.") },
             failure = "Raises for missing or invalid fields.",
             example = [[
@@ -55,10 +55,10 @@ Modes.Register({
             signature = "Modes.SetChoices(id: string, choices: Api.Modes.Choice[]): boolean",
             summary = "Lists your mode's entries in the mode picker instead of its own tile, such as MinionCore's plans. The card shows the chosen one.",
             parameters = { row("id", "string", "The local ID used in Register."),
-                row("choices", "Api.Modes.Choice[]", "Up to 64 entries { id, name, description?, icon?, badge?, group? }; badge is a small corner glyph such as Icons.Lock; each group is a section headed by its text; tiles are sorted by name.") },
+                row("choices", "Api.Modes.Choice[]", "Up to 64 entries { id, name, description?, badge?, icon?, iconId?, image?, color?, background?, group? }. badge: small corner glyph such as Icons.Lock. The look fields (icon to group) are those of Register; one left out comes from the mode, and an own icon, iconId or image replaces its picture.") },
             returns = { row("set", "boolean", "False when the caller does not own the mode.") },
             failure = "Raises for invalid entries; the old list stays.",
-            sideEffect = "Lists two choices for the demo mode, the second with a lock badge; a pick in the mode picker shows here through OnChoicePicked.",
+            sideEffect = "Lists four choices for the demo mode under their own heading: a plain one, a glyph color with a lock badge, a background and a game icon; a pick in the mode picker shows here through OnChoicePicked.",
         },
         {
             id = "Modes.GetChoice", name = "GetChoice", kind = "function", liveKey = "modes.choice",
@@ -136,7 +136,7 @@ Modes.Register({
         {
             id = "Modes.GetSettings", name = "GetSettings", kind = "function", liveKey = "modes.settings", children = {},
             signature = "Modes.GetSettings(modeId: string): Api.Modes.SettingsSnapshot?, string?, string?",
-            summary = "Copied public settings for the active mode, with its current state token. Expand the snapshot below. MinionCore's modes share their reaction settings, such as reactionLearn (learning from nearby enemies).",
+            summary = "Copied public settings for the active mode, with its current state token. Expand the snapshot below. MinionCore's modes share their reaction settings, such as reactionHealBelow.",
             parameters = { row("modeId", "string", "Qualified mode ID from Modes.List.") },
             returns = { row("snapshot", "Api.Modes.SettingsSnapshot?", "Identity, definitions, values and settingsRevision."),
                 row("reason", "string?", "Unavailable owner, no settings or a failed getter."), row("detail", "string?", "Local callback error only; protected errors are redacted.") },
@@ -298,20 +298,26 @@ function ModesApiExplorer.Dispose(app, state)
     removeDemo(app, state)
 end
 
+local function colorText(color)
+    return color and string.format("0x%08X", color) or nil
+end
+
 local function listModes(app)
     local ok, list = app:CheckedCall("Modes", "Modes.List", Modes.List)
     if not ok then
         return App.FormatResult(list)
     end
-    local result = App.TableResult({ "id", "name", "owner", "origin", "active", "running", "allowsCombat", "choice", "choices", "description" })
+    local result = App.TableResult({ "id", "name", "owner", "origin", "active", "running", "allowsCombat", "choice", "choices", "group", "iconId", "image", "color",
+        "background", "description" })
     result.empty = "No modes."
     for _, mode in ipairs(list) do
         local choices = {}
         for _, entry in ipairs(mode.choices or {}) do
-            choices[#choices + 1] = tostring(entry.id)
+            choices[#choices + 1] = tostring(entry.id) .. (entry.group ~= "" and " [" .. entry.group .. "]" or "")
         end
         App.AddRow(result, mode.id, mode.name, mode.owner, mode.origin, mode.active, mode.running, mode.allowsCombat, mode.choice,
-            mode.choices and table.concat(choices, ", ") or nil, mode.description)
+            mode.choices and table.concat(choices, ", ") or nil, mode.group, mode.iconId, mode.image, colorText(mode.color), colorText(mode.background),
+            mode.description)
     end
     return result
 end
@@ -321,7 +327,7 @@ function ModesApiExplorer.Execute(app, state, action)
     if action == "register" then
         ok, result = app:CheckedCall("Modes", "Modes.Register", Modes.Register, {
             id = demoLocalId, name = "Explorer demo", description = "Counts its updates; never moves or acts.",
-            icon = Icons.Flask,
+            icon = Icons.Flask, color = "purple", group = "Explorer demo",
             OnStart = function() state.updates = 0 end,
             OnUpdate = function() if state.demoEnabled then state.updates = state.updates + 1 end end,
             -- A right-click on the panel's running Start/Stop square pauses; a click continues.
@@ -374,8 +380,13 @@ function ModesApiExplorer.Execute(app, state, action)
         return
     elseif action == "setChoices" then
         ok, result = app:CheckedCall("Modes", "Modes.SetChoices", Modes.SetChoices, demoLocalId, {
-            { id = "slow", name = "Demo: slow", description = "The demo mode's first choice.", group = "demo" },
-            { id = "fast", name = "Demo: fast", icon = Icons.Play, badge = Icons.Lock, group = "demo" },
+            -- Icon, color and group it leaves out come from the demo mode.
+            { id = "slow", name = "Demo: slow", description = "The demo mode's first choice." },
+            { id = "fast", name = "Demo: fast", icon = Icons.Play, color = "green", badge = Icons.Lock },
+            { id = "filled", name = "Demo: background", icon = Icons.Star, color = 0xFF1C2128, background = "yellow" },
+            { id = "picture", name = "Demo: game icon", iconId = Items.GetItemIconId(5111), background = 0xFF24364A }, -- Iron Ore
+            -- A PNG file of this addon; the bar's section button and the sidebar show it while it is chosen.
+            { id = "image", name = "Demo: image", icon = Icons.Gem, image = "images/demo.png" },
         })
     elseif action == "select" then
         local choice = state.selectChoice ~= "" and state.selectChoice or nil

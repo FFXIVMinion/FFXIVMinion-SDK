@@ -67,6 +67,9 @@ function OnLoad()
         name = "Walk example",
         description = "Walks between points near where it starts.",
         icon = Icons.PersonRunning,
+        -- The heading its tiles stand under in the picker; the choices below
+        -- take it from here. Plans registered with the same group join them.
+        group = "Walk example",
         -- It only walks; the combat routine never runs while it is active.
         allowsCombat = false,
         OnStart = function()
@@ -101,10 +104,11 @@ function OnLoad()
         Alerts.Show("Walk example: no free mode slot", Alerts.Severity.Error, nil, true)
         return
     end
-    -- The picker shows these tiles instead of the mode's own; the host saves the choice.
+    -- The picker shows these tiles instead of the mode's own; the host saves the
+    -- choice. Each has its own glyph color (an IconColors name).
     Modes.SetChoices(MODE_ID, {
-        { id = "line", name = "Back and forth", description = "Walks to one point and back.", icon = Icons.Route, group = "Walk example" },
-        { id = "square", name = "Square", description = "Walks around a square.", icon = Icons.ArrowsSpin, group = "Walk example" },
+        { id = "line", name = "Back and forth", description = "Walks to one point and back.", icon = Icons.Route, color = "green" },
+        { id = "square", name = "Square", description = "Walks around a square.", icon = Icons.ArrowsSpin, color = "blue" },
     })
 end
 

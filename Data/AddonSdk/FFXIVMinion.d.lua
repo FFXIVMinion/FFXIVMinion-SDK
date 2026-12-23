@@ -1324,7 +1324,8 @@ function Actions.Use(actionType, actionId, target) end
 
 ---Plays the press animation on hotbar slots (hotbars 1 to 10) that hold the action, also
 ---through its trait upgrade. Does not use it; cross hotbars are not pulsed. Actions.Use does
----this by itself inside a running MinionCore routine.
+---this by itself inside a running MinionCore routine, and for actions (ActionType 1) of any
+---addon while the player's streamer mode is on.
 ---@param actionId integer
 ---@return boolean pulsed True when a visible hotbar holds the action.
 function Actions.PulseHotbarAction(actionId) end
@@ -7725,7 +7726,7 @@ function Chat.Send(text) end
 ---@param text string Displayed text, up to 1024 bytes.
 ---@param channel integer LogKind channel ID, 0 to 127.
 ---@return boolean submitted
----@return string status # Submitted or Unavailable.
+---@return string status # Submitted or Unavailable; Unavailable without a line while the player's streamer mode is on.
 function Chat.AppendLocalMessage(sender, text, channel) end
 
 ---Submit a QuickChat row through the game PvP quick-chat command. API-Lib helper.

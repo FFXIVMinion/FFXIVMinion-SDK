@@ -53,6 +53,29 @@ add({ tab = "observe", id = "SpellGeometry.ContainsXZ", name = "ContainsXZ", kin
         row("x", "number", "World X of the point."), row("z", "number", "World Z of the point."),
         row("padding", "number?", "Yalms added around the area; default 0.") },
     returns = { row("inside", "boolean", "The point is inside.") } })
+add({ tab = "observe", id = "SpellGeometry.GetDangerIn", name = "GetDangerIn", kind = "function", action = "dangerIn",
+    example = [[
+local x, _, z = Entities.GetPlayer():GetPosition()
+local seconds = SpellGeometry.GetDangerIn(x, z, x + 5, z)
+log(seconds and string.format("Danger on the way in %.1f s", seconds) or "The way is clear")]],
+    signature = "SpellGeometry.GetDangerIn(x, z, toX?, toZ?, ignoredActions?): number?",
+    summary = "Seconds until the soonest danger area hurts a point, or the straight line to a second one, with the dodge's padding.",
+    parameters = { row("x", "number", "World X of the point."), row("z", "number", "World Z of the point."),
+        row("toX, toZ", "number?", "The line's end; without it only the point."),
+        row("ignoredActions", "integer[]?", "Action IDs whose areas do not count.") },
+    returns = { row("seconds", "number?", "0 while one hurts now; nil without any.") }, sideEffect = "Asks for your position." })
+add({ tab = "observe", id = "SpellGeometry.HasReactions", name = "HasReactions", kind = "function", liveKey = "sg.marked",
+    signature = "SpellGeometry.HasReactions(): boolean",
+    summary = "Whether the dodge has something to do besides leaving areas: a spread, stack or tankbuster marker, or an open tower.",
+    returns = { row("reacts", "boolean", "A Tracked danger grid keeps away, gathers or takes a tower now.") } })
+add({ tab = "observe", id = "SpellGeometry.GetLastingAreas", name = "GetLastingAreas", kind = "function", action = "lastingAreas",
+    example = [[
+-- Routes go round the puddles that stand now, 1 yalm wider.
+Navigation.SetAvoidedAreas(SpellGeometry.GetLastingAreas(1))]],
+    signature = "SpellGeometry.GetLastingAreas(margin?): Api.SpellGeometry.AreaInput[]",
+    summary = "The counting areas that hurt now and stay (ground objects, or 1 s and more), for Navigation.SetAvoidedAreas.",
+    parameters = { row("margin", "number?", "Yalms every area is grown by, 0 to 5; default 0.") },
+    returns = { row("areas", "Api.SpellGeometry.AreaInput[]", "A new list.") }, sideEffect = "Lists them without a margin." })
 add({ tab = "observe", id = "SpellGeometry.Shape", name = "Shape", kind = "read-only table", staticData = true,
     signature = "SpellGeometry.Shape", summary = "Unknown 0, Circle 1, Donut 2, Cone 3, Rectangle 4." })
 
@@ -88,7 +111,7 @@ SpellGeometry.SetDangerGrid({
     signature = "SpellGeometry.SetDangerGrid(grid): boolean",
     summary = "Colors the floor in 0.5 yalm cells by the time until each is hit: green, then yellow and orange, red at the hit; safe zones blue.",
     parameters = {
-        row("grid", "Api.SpellGeometry.DangerGrid", "X, Y, Z, Radius, FromX, FromY, FromZ (where a walk starts), an optional arena, Areas and SafeZones (handles or AreaInput tables with ActivatesIn, ExpiresIn, Weight and, for safe zones, Group); the first 32 of each count. Tracked takes the areas from the DLL's own tracker. Knockbacks ({ X, Z, Distance, ActivatesIn, Heading? }) and Holds ({ From, To, Moving? }), at most 4 each, are planned for."),
+        row("grid", "Api.SpellGeometry.DangerGrid", "X, Y, Z, Radius, FromX, FromY, FromZ (where a walk starts), an optional arena, Areas and SafeZones (handles or AreaInput tables with ActivatesIn, ExpiresIn, Weight and, for safe zones, Group); the first 32 of each count. Tracked takes the areas from the DLL's own tracker. Knockbacks ({ X, Z, Distance, ActivatesIn, Heading? }) (at most 8) and Holds ({ From, To, Moving? }, at most 4) are planned for."),
     }, returns = { row("set", "boolean", "False without a centre or for an invalid area.") },
     sideEffect = "Shows a 12 yalm grid around you for 1 s: a circle that turns red within 5 s and a blue safe zone. Needs telegraph drawing and its Danger grid option." })
 add({ tab = "areas", id = "SpellGeometry.GetDangerGridPlan", name = "GetDangerGridPlan", kind = "function", action = "gridPlan", command = true,
@@ -111,16 +134,19 @@ end]],
     sideEffect = "Shows a grid with a circle over you for 1 s and searches the way out of it. The search runs on a worker thread: the first press may show no way yet." })
 add({ tab = "areas", id = "SpellGeometry.GetDangerDodge", name = "GetDangerDodge", kind = "function", action = "gridDodge",
     example = [[
-local state, moveIn, x, y, z, safe = SpellGeometry.GetDangerDodge()
-if state == "walking" then
-    log(string.format("Walking to %.1f, %.1f", x, z))
+local state, castBudget, x, y, z, safe, hitSeconds, hitWeight, blocked, why, urgent = SpellGeometry.GetDangerDodge()
+if state ~= "walking" and castBudget and castBudget >= 2.5 then
+    log("A 2.5 s cast fits before the walk goes on")
+elseif urgent then
+    log(string.format("Instants only; running to %.1f, %.1f", x, z))
 end]],
-    signature = "SpellGeometry.GetDangerDodge(): string, number?, number?, number?, number?, boolean, number, number, boolean, string?",
-    summary = "The walk the DLL makes on this addon's grid when SetDangerGrid asks for it with Plan and Move.",
-    returns = { row("state", "string", "idle, waiting, walking or holding."), row("moveIn", "number?", "Seconds until the walk starts; 0 while walking."),
+    signature = "SpellGeometry.GetDangerDodge(): string, number?, number?, number?, number?, boolean, number, number, boolean, string?, boolean",
+    summary = "The walk the DLL makes on this addon's grid when SetDangerGrid asks for it with Plan and Move. It walks early, in the gaps of the player's casts (SetDangerGrid CastSeconds).",
+    returns = { row("state", "string", "idle, waiting, walking or holding."), row("castBudget", "number?", "Seconds a cast started now may take; 0 while urgent, nil while idle."),
         row("x, y, z", "number?", "The place the walk ends at."), row("safe", "boolean", "The way is never hit."), row("hitSeconds", "number", "Seconds in danger."),
         row("hitWeight", "number", "Summed weight of what still hits the way."), row("blocked", "boolean", "The character does not move although the walk is ordered."),
-        row("why", "string?", "While idle, why: noGrid, noSearch, noWalk, searching, offGrid, offFloor or nothingToAvoid.") } })
+        row("why", "string?", "While idle, why: noGrid, noSearch, noWalk, searching, offGrid, offFloor or nothingToAvoid."),
+        row("urgent", "boolean", "Only instant actions now.") } })
 add({ tab = "areas", id = "SpellGeometry.SetIgnoredActions", name = "SetIgnoredActions", kind = "function", action = "ignoreNone", command = true,
     example = [[
 -- A fight plan's casts the dodge shall not flee from:
@@ -171,6 +197,22 @@ end]],
     summary = "Every mechanic the dodge knows, as it classifies it now, with the evidence, the shipped data and the corrections: shape, Rotation, Heading, HitAfter, Duration, Roles and Parts.",
     parameters = { row("filter", "Api.SpellGeometry.MechanicFilter?", "Key, Kind, Territory; anything else raises.") },
     returns = { row("mechanics", "Api.SpellGeometry.Mechanic[]", "Sorted by key, then ID. One table per row: call it when a list is shown.") } })
+add({ tab = "observe", id = "SpellGeometry.GetNextPush", name = "GetNextPush", kind = "function", action = "nextPush",
+    example = [[
+local seconds, x, _, z, thrownOut = SpellGeometry.GetNextPush()
+log(seconds and string.format("Pushed in %.1f s to %.1f, %.1f%s", seconds, x, z, thrownOut and ", out of the arena" or "") or "No push")]],
+    signature = "SpellGeometry.GetNextPush(): number?, number?, number?, number?, boolean?",
+    summary = "The next knockback or pull for you and where it leaves you from here.",
+    returns = { row("activatesIn", "number?", "Seconds until the push; nil without one that moves you."), row("x, y, z", "number?", "Where you land; your place when no area with a push holds you."),
+        row("thrownOut", "boolean?", "Past the arena of your danger grid.") } })
+add({ tab = "observe", id = "SpellGeometry.GetGazes", name = "GetGazes", kind = "function", action = "gazes",
+    example = [[
+for _, gaze in ipairs(SpellGeometry.GetGazes() or {}) do
+    log(string.format("Look %s %.1f, %.1f in %.1f s", gaze.Toward and "at" or "away from", gaze.X, gaze.Z, gaze.ActivatesIn))
+end]],
+    signature = "SpellGeometry.GetGazes(): Api.SpellGeometry.Gaze[]?",
+    summary = "The gazes on you: where from, when, and whether to look away or at it.",
+    returns = { row("gazes", "Api.SpellGeometry.Gaze[]?", "ActionId, X, Y, Z, ActivatesIn, ExpiresIn, Toward; nil without any.") } })
 add({ tab = "areas", id = "SpellGeometry.SetMechanicOverride", name = "SetMechanicOverride", kind = "function", action = "mechanicOverride",
     example = [[
 local set, reason = SpellGeometry.SetMechanicOverride("lockon", 62, { Kind = "stack", Note = "com_share0c" })
@@ -179,9 +221,17 @@ SpellGeometry.SetMechanicOverride("lockon", 62, nil)]],
     signature = "SpellGeometry.SetMechanicOverride(key, id, fields?): boolean, string?",
     summary = "Sets or removes your correction of one mechanic; it applies at once and is saved locally.",
     parameters = { row("key", "Api.SpellGeometry.MechanicKey", "action, lockon, vfx, status, statuslost, mapeffect, animation, object or tether."), row("id", "integer", "Row ID."),
-        row("fields", "Api.SpellGeometry.MechanicFields?", "Kind, Ignore, shape and size, Rotation or Heading, HitAfter, EarliestHitAfter, Duration, Roles, Anchor, SourceBaseId, Hits, Parts (further parts of the hit), Weight, Note; nil removes the correction.") },
+        row("fields", "Api.SpellGeometry.MechanicFields?", "Kind, Ignore, shape and size, Rotation or Heading, HitAfter, EarliestHitAfter, Duration, Roles, Anchor, SourceBaseId, Hits, Takers, Look, Push ({ Distance, Direction? }), Parts (further parts of the hit), Weight, Note; nil removes the correction.") },
     returns = { row("set", "boolean", ""), row("reason", "string?", "Why nothing changed.") },
     sideEffect = "Sets a correction of an unused lock-on ID (4000000) and removes it again; none of your corrections is touched." })
+add({ tab = "areas", id = "SpellGeometry.GetMechanicRows", name = "GetMechanicRows", kind = "function", action = "mechanicRows",
+    example = [[
+local rows = SpellGeometry.GetMechanicRows("action", 40642)
+if rows then log(rows) end]],
+    signature = "SpellGeometry.GetMechanicRows(key, id): string?",
+    summary = "One mechanic as Mechanics.txt lines, ready to paste: the shipped row with your correction over it, one line per part.",
+    parameters = { row("key", "Api.SpellGeometry.MechanicKey", "Raises for an unknown key."), row("id", "integer", "Row ID.") },
+    returns = { row("rows", "string?", "Lines joined by \\n; nil without a shipped row or a correction.") } })
 add({ tab = "areas", id = "SpellGeometry.ClearMechanicOverrides", name = "ClearMechanicOverrides", kind = "function",
     signature = "SpellGeometry.ClearMechanicOverrides(): integer",
     summary = "Removes every correction you made. Not run here.",
@@ -205,7 +255,7 @@ end]],
     returns = { row("recordings", "Api.SpellGeometry.Recording[]", "May be empty on the first call while the folder is read.") } })
 add({ tab = "areas", id = "SpellGeometry.GetReplay", name = "GetReplay", kind = "function", action = "recordings",
     signature = "SpellGeometry.GetReplay(): Api.SpellGeometry.Replay?",
-    summary = "The running or last replay: State, Time, Seconds, Hits, HitWeight, SecondsInside, Walks, PlaceChanges, Occurrence, Occurrences, NextHit and its Dodge (State, Why, MoveIn, ArriveIn, place, Safety).",
+    summary = "The running or last replay: State, Time, Seconds, Hits, HitWeight, SecondsInside, Walks, PlaceChanges, Occurrence, Occurrences, NextHit and its Dodge (State, Why, CastBudget, Urgent, ArriveIn, place, Safe, HitWeight).",
     returns = { row("replay", "Api.SpellGeometry.Replay?", "nil when none was started.") } })
 add({ tab = "areas", id = "SpellGeometry.StartReplay", name = "StartReplay", kind = "function",
     signature = "SpellGeometry.StartReplay(id, options?): boolean, string",
@@ -355,6 +405,8 @@ local function refreshObserve(app)
     end)
     app.live["sg.areas"] = areaOk and areaText or "Unavailable"
     app.live["sg.inDanger"] = areaOk and inDanger or "Unavailable"
+    local markedOk, marked = app:CheckedCall("SpellGeometry", "SpellGeometry.HasReactions", SpellGeometry.HasReactions)
+    app.live["sg.marked"] = markedOk and App.FormatBoolean(marked) or "Unavailable"
     local tetherOk, tethers = app:CheckedCall("SpellGeometry", "SpellGeometry.IterateTethers", countOf, SpellGeometry.IterateTethers)
     app.live["sg.tethers"] = tetherOk and (tethers .. " tethers") or "Unavailable"
 end
@@ -495,6 +547,30 @@ function SpellGeometryApiExplorer.Execute(app, state, action)
         state.lastResult = valid and string.format("safe %s, leave in %.2f s for %.1f, %.1f (arrive %.2f s, hold %.1f s), sprint %s, hit %.2f s, %.1f ms",
             tostring(safe), moveIn or -1, toX or 0, toZ or 0, arriveIn or -1, holdFor or -1, tostring(sprint), hitSeconds or 0, elapsedMs or 0) or "No way yet; press again."
         return
+    elseif action == "dangerIn" then
+        local player = Entities.GetPlayer()
+        local x, _, z
+        if player then x, _, z = player:GetPosition() end
+        if not x then
+            state.lastResult = "No player."
+            return
+        end
+        ok, result = app:CheckedCall("SpellGeometry", "SpellGeometry.GetDangerIn", SpellGeometry.GetDangerIn, x, z)
+        state.lastResult = not ok and App.FormatResult(result) or result and string.format("Danger in %.1f s.", result) or "No danger here."
+        return
+    elseif action == "nextPush" then
+        local called, seconds, x, _, z, thrownOut = app:CheckedCall("SpellGeometry", "SpellGeometry.GetNextPush", SpellGeometry.GetNextPush)
+        state.lastResult = not called and App.FormatResult(seconds) or seconds
+            and string.format("Pushed in %.1f s to %.1f, %.1f%s.", seconds, x, z, thrownOut and ", out of the arena" or "") or "No push."
+        return
+    elseif action == "gazes" then
+        ok, result = app:CheckedCall("SpellGeometry", "SpellGeometry.GetGazes", SpellGeometry.GetGazes)
+        state.lastResult = not ok and App.FormatResult(result) or (result and #result or 0) .. " gazes"
+        return
+    elseif action == "lastingAreas" then
+        ok, result = app:CheckedCall("SpellGeometry", "SpellGeometry.GetLastingAreas", SpellGeometry.GetLastingAreas)
+        state.lastResult = ok and (#result .. " areas") or App.FormatResult(result)
+        return
     elseif action == "ignoreNone" then
         ok, result = app:CheckedCall("SpellGeometry", "SpellGeometry.SetIgnoredActions", SpellGeometry.SetIgnoredActions, nil)
         state.lastResult = ok and ("Cleared: " .. tostring(result)) or App.FormatResult(result)
@@ -542,6 +618,11 @@ function SpellGeometryApiExplorer.Execute(app, state, action)
         SpellGeometry.SetMechanicOverride("lockon", probe, nil)
         state.lastResult = set and ("Lock-on " .. probe .. " read " .. shown .. "; removed again.") or tostring(reason)
         return
+    elseif action == "mechanicRows" then
+        -- A shipped row (Soulweave, a placed donut).
+        local _, rows = app:CheckedCall("SpellGeometry", "SpellGeometry.GetMechanicRows", SpellGeometry.GetMechanicRows, "action", 40642)
+        state.lastResult = rows and tostring(rows) or "Action 40642 has no row."
+        return
     elseif action == "markerAudit" then
         local ids = SpellGeometry.GetMarkerAuditIds()
         app:CheckedCall("SpellGeometry", "SpellGeometry.GetMarkerAuditIds", SpellGeometry.GetMarkerAuditIds)
@@ -569,10 +650,10 @@ function SpellGeometryApiExplorer.Execute(app, state, action)
         state.lastResult = #ids == 0 and "No enemy action seen yet." or (#ids .. " actions; newest: " .. table.concat(parts, ", "))
         return
     elseif action == "gridDodge" then
-        local dodge, moveIn, toX, _, toZ, safe, hitSeconds, hitWeight, blocked, why = SpellGeometry.GetDangerDodge()
+        local dodge, castBudget, toX, _, toZ, safe, hitSeconds, hitWeight, blocked, why, urgent = SpellGeometry.GetDangerDodge()
         app:CheckedCall("SpellGeometry", "SpellGeometry.GetDangerDodge", SpellGeometry.GetDangerDodge)
-        state.lastResult = string.format("%s%s, starts in %s, place %s, safe %s, hit %.2f s (weight %.2f), blocked %s", tostring(dodge), why and (" (" .. why .. ")") or "", moveIn and string.format("%.2f s", moveIn) or "-",
-            toX and string.format("%.1f, %.1f", toX, toZ) or "-", tostring(safe), hitSeconds or 0, hitWeight or 0, tostring(blocked))
+        state.lastResult = string.format("%s%s, cast budget %s, urgent %s, place %s, safe %s, hit %.2f s (weight %.2f), blocked %s", tostring(dodge), why and (" (" .. why .. ")") or "",
+            castBudget and string.format("%.2f s", castBudget) or "-", tostring(urgent), toX and string.format("%.1f, %.1f", toX, toZ) or "-", tostring(safe), hitSeconds or 0, hitWeight or 0, tostring(blocked))
         return
     elseif action == "clearGrid" then
         ok, result = app:CheckedCall("SpellGeometry", "SpellGeometry.ClearDangerGrid", SpellGeometry.ClearDangerGrid)

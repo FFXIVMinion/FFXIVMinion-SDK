@@ -97,7 +97,7 @@ local group = {
                 {
                     id = "System.Config.Set", name = "Set", kind = "function", action = "set", command = true,
                     signature = "System.Config.Set(key: string|integer, value: number|boolean): boolean, string",
-                    summary = "Change a setting through the game's own setter, which checks its limits and notifies the game.",
+                    summary = "Change a setting through the game's own setter, which checks its limits and notifies the game. Not available to community addons.",
                     parameters = {
                         { name = "key", type = "string|integer", description = "Name, or position starting at 1." },
                         { name = "value", type = "number|boolean", description = "Number; true and false become 1 and 0." },

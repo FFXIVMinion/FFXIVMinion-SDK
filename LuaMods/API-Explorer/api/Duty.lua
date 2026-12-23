@@ -424,7 +424,7 @@ local eventNames = {
     { "ContentChanged", "previousEventId, eventId" },
     { "SequenceChanged", "eventId, previous, current" },
     { "DeepDungeonFloorChanged", "previous, current" },
-    { "MapEffectChanged", "index, layoutId, previousState, state, flags" },
+    { "MapEffectChanged", "index, layoutId, previousState, state, flags, animation" },
     { "CountdownStarted", "seconds, initiatorId" },
     { "CountdownEnded", "completed" },
 }

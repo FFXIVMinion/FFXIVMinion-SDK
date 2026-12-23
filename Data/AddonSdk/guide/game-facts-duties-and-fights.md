@@ -91,9 +91,15 @@ Observed: 2026-11-04 to 2026-12-16, game 7.57 to 7.58 (Global). Facts may change
 - A mechanic can use another trigger than you expect: one chain sent no
   tether at all, only a status on the chained players. Plan on the trigger
   the recording shows.
-- A small circle with the tower omen (Omen row 65) is a tower to stand in.
-  A raid-wide hit right after it every few seconds means nobody soaked it:
-  add a `goal` mechanic on that cast, not an avoid zone.
+- A small circle whose ground omen has "trap" in its file name is a tower to
+  stand in (`Mechanic` "soak"). The dodge takes a free one by itself. A
+  raid-wide hit right after a small circle every few seconds means nobody
+  soaked it and its omen does not say so: correct it with
+  `SetMechanicOverride("action", id, { Kind = "soak" })`, not an avoid zone.
+- Most gazes show an eye on the caster; the dodge turns away from a circle cast
+  that does (`SpellGeometry.GetGazes`). For one it misses, set
+  `SetMechanicOverride("action", id, { Kind = "gaze" })`, with
+  `Look = "toward"` for a gaze to be faced.
 - Some bosses turn or jump after a cast starts; a line fixed at cast start
   then points the wrong way. Re-read the caster's facing until the cast ends.
 - A cast's danger area ends with the cast, before its action effect arrives.

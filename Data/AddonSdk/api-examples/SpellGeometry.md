@@ -146,9 +146,11 @@ end
 The walk the DLL makes on the calling addon's grid (SetDangerGrid with Plan and Move).
 
 ```lua
-local state, moveIn, x, y, z, safe = SpellGeometry.GetDangerDodge()
-if state == "walking" then
-    log(string.format("Walking to %.1f, %.1f", x, z))
+local state, castBudget, x, y, z, safe, hitSeconds, hitWeight, blocked, why, urgent = SpellGeometry.GetDangerDodge()
+if state ~= "walking" and castBudget and castBudget >= 2.5 then
+    log("A 2.5 s cast fits before the walk goes on")
+elseif urgent then
+    log(string.format("Instants only; running to %.1f, %.1f", x, z))
 end
 ```
 
@@ -168,6 +170,35 @@ if valid and toX then
 end
 ```
 
+### `SpellGeometry.GetDangerIn(x, z, toX, toZ, ignoredActions)`
+
+Seconds until the soonest danger area hurts a point, or the straight line from it to a second one, with the padding of the dodge round every area.
+
+```lua
+local x, _, z = Entities.GetPlayer():GetPosition()
+local seconds = SpellGeometry.GetDangerIn(x, z, x + 5, z)
+log(seconds and string.format("Danger on the way in %.1f s", seconds) or "The way is clear")
+```
+
+### `SpellGeometry.GetGazes()`
+
+The gazes whose area holds the player: circle casts whose effect on the caster is the game's eye, and actions with a row of kind gaze.
+
+```lua
+for _, gaze in ipairs(SpellGeometry.GetGazes() or {}) do
+    log(string.format("Look %s %.1f, %.1f in %.1f s", gaze.Toward and "at" or "away from", gaze.X, gaze.Z, gaze.ActivatesIn))
+end
+```
+
+### `SpellGeometry.GetLastingAreas(margin)`
+
+The areas whose Counts is true that hurt now and stay: ground objects and areas that last 1 s or more.
+
+```lua
+-- Routes go round the puddles that stand now, 1 yalm wider.
+Navigation.SetAvoidedAreas(SpellGeometry.GetLastingAreas(1))
+```
+
 ### `SpellGeometry.GetMarkerAuditIds()`
 
 Every head marker the self-check has totals for, the most recently seen first.
@@ -179,6 +210,15 @@ for _, lockOnId in ipairs(SpellGeometry.GetMarkerAuditIds()) do
 end
 ```
 
+### `SpellGeometry.GetMechanicRows(key, id)`
+
+One mechanic as Mechanics.txt lines, ready to paste: the shipped row with your correction over it, one line per part, angles in degrees, the Note last.
+
+```lua
+local rows = SpellGeometry.GetMechanicRows("action", 40642)
+if rows then log(rows) end
+```
+
 ### `SpellGeometry.GetMechanics(filter)`
 
 Every mechanic anything knows (the self-check's actions and markers, this session's marker names, the shipped rows and the corrections), as the dodge classifies it now, with the evidence.
@@ -187,6 +227,15 @@ Every mechanic anything knows (the self-check's actions and markers, this sessio
 for _, mechanic in ipairs(SpellGeometry.GetMechanics({ Key = "lockon" })) do
     log(string.format("%s %d: %s (%s, %d seen)", mechanic.Key, mechanic.Id, mechanic.Kind, tostring(mechanic.Origin), mechanic.Samples))
 end
+```
+
+### `SpellGeometry.GetNextPush()`
+
+The next push for the player, by a cast's row (MechanicFields.Push) or a Knockbacks entry of the calling addon's own danger grid, and where it leaves the player from the present place: the same place when the player stands outside every pushing area.
+
+```lua
+local seconds, x, _, z, thrownOut = SpellGeometry.GetNextPush()
+log(seconds and string.format("Pushed in %.1f s to %.1f, %.1f%s", seconds, x, z, thrownOut and ", out of the arena" or "") or "No push")
 ```
 
 ### `SpellGeometry.GetRecordings(filter)`
@@ -207,7 +256,7 @@ end
 
 ### `SpellGeometry.SetDangerGrid(grid)`
 
-Sets the danger grid: 100 x 100 cells of 0.5 yalms around a centre, each knowing which of the given areas touch it and when.
+Sets the danger grid: 160 x 160 cells of 0.5 yalms around a centre, each knowing which of the given areas touch it and when.
 
 ```lua
 local x, y, z = Entities.GetPlayer():GetPosition()
@@ -292,6 +341,7 @@ SpellGeometry.SetScriptedArea("soak", {
 
 ## No example yet
 
+- `SpellGeometry.HasReactions()`: Whether the dodge has something to do besides leaving areas: someone, you included, carries a spread, stack or tankbuster head marker, or a tower stands.
 - `SpellGeometry.ClearDangerGrid()`: Removes the danger grid when the calling addon set it.
 - `SpellGeometry.ClearMechanicOverrides()`: Removes every correction you made; not available to community addons.
 - `SpellGeometry.GetAudit(actionId, withDistances)`: The self-check's totals for one enemy action.

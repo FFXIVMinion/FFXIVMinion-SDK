@@ -226,17 +226,17 @@ group.members[#group.members + 1] = {
     signature = "Profile.Reactions.Get(): Api.Profile.ReactionSettings",
     summary = "Reaction settings of the profile (Profile Manager > General > Reactions).",
     returns = { row("settings", "Api.Profile.ReactionSettings",
-        "HealBelow and MitigateBelow: percent of max HP for a self heal or mitigation; Learn: learn from nearby enemies; GoSound: a sound on the fight guide's Go now.") },
+        "HealBelow and MitigateBelow: percent of max HP for a self heal or mitigation; GoSound: a sound on the fight guide's Go now; DutySupportNoKnockback: no knockbacks in duties with NPC companions only.") },
     liveKey = "Core.Profile.Reactions.Get",
 }
 group.members[#group.members + 1] = {
     id = "Core.Profile.Reactions.Set", name = "Profile.Reactions.Set", kind = "function",
     signature = "Profile.Reactions.Set(settings: Api.Profile.ReactionSettings): boolean",
     summary = "Replace the profile's reaction settings.",
-    parameters = { row("settings", "Api.Profile.ReactionSettings", "Missing fields take their defaults: 75, 65, false and false.") },
+    parameters = { row("settings", "Api.Profile.ReactionSettings", "Missing fields take their defaults: 75, 65, false and true.") },
     returns = { row("saved", "boolean", "False when the profile cannot save them.") },
     sideEffect = "Every character on the profile uses them; MinionCore reads them again within a second.",
-    failure = "Raises unless HealBelow and MitigateBelow are whole numbers from 1 to 95 and Learn and GoSound are booleans.",
+    failure = "Raises unless HealBelow and MitigateBelow are whole numbers from 1 to 95 and GoSound and DutySupportNoKnockback are booleans.",
     command = true,
     example = [[
 local settings = Profile.Reactions.Get()
@@ -280,8 +280,8 @@ end
 
 local function readReactions()
     local settings = Profile.Reactions.Get()
-    return string.format("Heal below %d%%, mitigate below %d%%; learning %s; Go now sound %s", settings.HealBelow, settings.MitigateBelow,
-        settings.Learn and "on" or "off", settings.GoSound and "on" or "off")
+    return string.format("Heal below %d%%, mitigate below %d%%; Go now sound %s; no knockback in Duty Support %s", settings.HealBelow, settings.MitigateBelow,
+        settings.GoSound and "on" or "off", settings.DutySupportNoKnockback and "on" or "off")
 end
 
 function CoreApiExplorer.Refresh(app, state)

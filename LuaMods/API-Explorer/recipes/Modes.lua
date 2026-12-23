@@ -192,6 +192,35 @@ function OnUnload()
 end]],
     },
     {
+        id = "RoutineAvoidance",
+        title = "Protect a cast from danger avoidance",
+        summary = "A caster's step that starts only casts which end before the dodge must walk, and lets one important cast end whatever comes.",
+        uses = { "Routines.SetAvoidance", "Routines.GetAvoidance" },
+        example = [[
+local BIG_CAST = 162 -- Flare: worth a hit; every other cast may be cut
+local castAction = nil
+
+local function CasterStep()
+    local player, target = Entities.GetPlayer(), Target.Get()
+    if not player or not target then
+        return
+    end
+    castAction = castAction or Actions.GetAction(ActionType.Action, BIG_CAST)
+    local casting, actionId = player:GetCastInfo()
+    Routines.SetAvoidance(casting and actionId == BIG_CAST and "finishCasts" or "on") -- "off": no dodging at all
+    local _, dodge, castBudget = Routines.GetAvoidance()
+    local castSeconds = (castAction and castAction.AdjustedCastTime or 0) / 1000
+    local fits = dodge ~= "walking" and (not castBudget or castSeconds <= castBudget)
+    if fits and castAction and castAction:GetUseStatus(target) == 0 then
+        Actions.Use(ActionType.Action, BIG_CAST, target)
+    end
+end
+
+function OnLoad()
+    Routines.Register({ id = "myaddon.blm", name = "Black Mage", jobs = { 7, 25 }, OnUpdate = CasterStep })
+end]],
+    },
+    {
         id = "PickRoutine",
         title = "Choose a routine and set its toggle",
         summary = "Functions that select the routine for a job, as the panel's picker, and switch one of its toggles.",

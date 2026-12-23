@@ -3620,12 +3620,12 @@ function Market.PollPrices(requestId) end
 function Market.GetKnownPrice(itemId, hq, worldId) end
 
 ---Stores a price in the price book, such as a Market.PollPrices answer or what a market
----board search showed. Replaces the stored one.
----@param itemId integer Item row ID, 1 or more.
+---board search showed. Replaces the stored one. The book keeps at most 100,000 prices.
+---@param itemId integer Item row ID, 1 to 999999; an HQ price passes hq, not the HQ item ID.
 ---@param hq boolean
 ---@param worldId integer World row ID, 1 or more.
----@param price { Listing: integer, Sold: number, SalesPerDay: number?, SeenAt: integer, AskedAt: integer? } AskedAt default 0.
----@return boolean stored False while the book is unavailable. Raises for invalid values.
+---@param price { Listing: integer, Sold: number, SalesPerDay: number?, SeenAt: integer, AskedAt: integer? } Unix seconds, not more than a day in the future; AskedAt default 0.
+---@return boolean stored False while the book is unavailable, and for a new price while it is full. Raises for invalid values.
 function Market.SetKnownPrice(itemId, hq, worldId, price) end
 
 ---One record of what a bot mode did with a sold stack.
@@ -9553,6 +9553,7 @@ function System.Config.Get(key) end
 ---Changes a UInt or Float setting through the game's own setter, which checks the
 ---setting's limits and notifies the game. true and false become 1 and 0. Raises for a
 ---value that is not a number or boolean.
+---Not available to community addons.
 ---@param key string|integer Setting name, or position starting at 1.
 ---@param value number|boolean
 ---@return boolean submitted
@@ -9760,12 +9761,12 @@ function ActionEffects.IteratePending(target) end
 ---@field ContentChanged Api.Event.Selector # fun(previousEventId: integer, eventId: integer) Content director EventIds; 0 when none.
 ---@field SequenceChanged Api.Event.Selector # fun(eventId: integer, previous: integer, current: integer) Content director sequence.
 ---@field DeepDungeonFloorChanged Api.Event.Selector # fun(previous: integer, current: integer) 0 outside a deep dungeon.
----@field MapEffectChanged Api.Event.Selector # fun(index: integer, layoutId: integer, previousState: integer, state: integer, flags: integer) One call per changed slot of the content director's MapEffect list (index as in Director:GetMapEffect). A new content director starts a new baseline; at most 128 changes per update.
+---@field MapEffectChanged Api.Event.Selector # fun(index: integer, layoutId: integer, previousState: integer, state: integer, flags: integer, animation: integer) One call per change of a slot in the content director's MapEffect list (index as in Director:GetMapEffect). animation is the one-time animation the game played with it, 0 for none; an effect that only plays one is sent with previousState equal to state. A new content director starts a new baseline; at most 384 changes per update.
 ---@field CountdownStarted Api.Event.Selector # fun(seconds: number, initiatorId: integer) A pull countdown started, or restarted with more time.
 ---@field CountdownEnded Api.Event.Selector # fun(completed: boolean) completed is true when it ran out (less than one second was left), false when it was cancelled or restarted.
 
 ---@alias Api.Event.Duty.ChangeCallback fun(previous: integer, current: integer)
----@alias Api.Event.Duty.MapEffectCallback fun(index: integer, layoutId: integer, previousState: integer, state: integer, flags: integer)
+---@alias Api.Event.Duty.MapEffectCallback fun(index: integer, layoutId: integer, previousState: integer, state: integer, flags: integer, animation: integer)
 ---@alias Api.Event.Duty.CountdownStartedCallback fun(seconds: number, initiatorId: integer)
 ---@alias Api.Event.Duty.CountdownEndedCallback fun(completed: boolean)
 ---Entity events. Added and Removed follow the Entities list: Added fires when a new
@@ -10645,6 +10646,7 @@ Lang = {}
 ---@field HealBelow integer # Ask the combat routine for a self heal below this HP, percent of max HP, 1 to 95. Default 75.
 ---@field MitigateBelow integer # Ask the combat routine for mitigation below this HP, percent of max HP, 1 to 95; known enemy casts such as tank busters are answered at any HP. Default 65.
 ---@field GoSound boolean # Play a sound when the fight guide says "Go now". Default false.
+---@field DutySupportNoKnockback boolean # MinionCore turns Modifications.SetNoKnockback on while a mode runs in a duty with NPC companions and no other players (Duty Support, Trust). Default true.
 
 ---Reaction settings of the active profile.
 ---@class Api.Profile.Reactions
@@ -10819,7 +10821,7 @@ LocalDB = {}
 
 ---Opens or creates one database of this addon. An encrypted database keeps its key
 ---protected for the current Windows user and must always be opened as encrypted.
----@param name string Database name, 1 to 64 letters, digits, underscores or hyphens.
+---@param name string Database name, 1 to 64 letters, digits, underscores or hyphens; no Windows device name such as CON, NUL or COM1.
 ---@param encrypted? boolean Default false.
 ---@return Api.AddonDatabase database
 function LocalDB.Open(name, encrypted) end
@@ -10992,11 +10994,11 @@ function ApiSpellGeometryCast:GetTargetPosition() end
 ---@field Length number?
 ---@field Validated boolean? True for a validated or scripted area.
 ---@field Counts boolean? # Whether the DLL's own dodge avoids it: an addon's area, or an enemy's on the player's floor that is no raid-wide and not ignored.
----@field NotCountedBecause string? # Why not: "ally" (the caster is no enemy), "raidwide" (learned, or at first sight a circle of 40 yalms or more), "stack" or "soak" (a place to stand in, not to leave), "otherFloor" (a ground hazard more than 4 yalms above or below the player), "ignored" (SpellGeometry.SetIgnoredActions), "telegraph" (learned: predicted at least 3 times with someone inside and never hit anyone), "replaced" (an addon's area of the same cast stands in for it), "role" (its row's Roles leave out the player's role) or "onPlayer" (a marker or bait on the player that walking does not leave: it lies on the player and its cast targets the player or the player carries a head marker, or it stayed on the player through three of the player's moves; never an area that lies on someone else); nil when it counts.
+---@field NotCountedBecause string? # Why not: "ally" (the caster is no enemy), "raidwide" (learned, or at first sight a circle of 40 yalms or more), "stack" (a place to stand in, not to leave), "soak" (a tower that still needs you: a Tracked grid stands in it; one that others hold, or that is not your role's, counts), "otherFloor" (a ground hazard more than 4 yalms above or below the player), "ignored" (SpellGeometry.SetIgnoredActions), "telegraph" (learned: predicted at least 3 times with someone inside and never hit anyone), "replaced" (an addon's area of the same cast stands in for it), "role" (its row's Roles leave out the player's role), "knockback" (it only pushes: the dodge plans where it lands), "gaze" (it is looked away from, GetGazes) or "onPlayer" (a marker or bait on the player that walking does not leave: it lies on the player and its cast targets the player or the player carries a head marker, or it stayed on the player through three of the player's moves; never an area that lies on someone else); nil when it counts.
 ---@field Learned string? # "raidwide" or "proximity" when a rule learned by the self-check shaped this area (a learned raid-wide does not count; a learned proximity blast is a circle of its safe distance that weighs what a hit at its rim does, with up to three smaller circles inside it, Id "<id>:band1" to "<id>:band3", each adding the weight a hit nearer the origin adds); nil otherwise.
 ---@field Weight number? # How bad one hit is for the dodge: 1 for an unknown action or a hit of a quarter of max HP, from the hardest hit the self-check saw; 20 and more is lethal.
 ---@field ReplaceCast boolean?
----@field Source string? nativeCharacterOmen, castMetadata, groundObject (a puddle or an untargetable moving hazard such as a whirlwind; CasterId is the object, ActionId 0), castSequence (a coming cast of a repeating run, predicted from the casts before it; a real cast takes its place), mechanicRow (an area a mechanic row started on a trigger other than a cast) or encounterScript (exact times).
+---@field Source string? castMetadata (placed by the cast's ground omen when the game shows one), groundObject (a puddle or an untargetable moving hazard such as a whirlwind; CasterId is the object, ActionId 0), castSequence (a coming cast of a repeating run, predicted from the casts before it; a real cast takes its place), mechanicRow (an area a mechanic row started on a trigger other than a cast) or encounterScript (exact times).
 ---@field Id string? For scripted areas, the ID the owning addon chose.
 ---@field Owner string? Addon that created a scripted area; nil for observed and predicted areas.
 ---@field Label string?
@@ -11048,7 +11050,7 @@ function ApiSpellGeometryTether:GetTargetPosition() end
 ---@field Length? number
 ---@field ActivatesIn? number Read by the API-Lib Combat helpers' horizon.
 ---@field Label? string SetScriptedArea only.
----@field Mechanic? string SetScriptedArea only; default "unknown". One of the names of a danger area's Mechanic; any other name refuses the area. A "stack" or "soak" area marks where to stand and does not count as danger.
+---@field Mechanic? string SetScriptedArea only; default "unknown". One of the names of a danger area's Mechanic; any other name refuses the area. A "stack" area marks where to stand and does not count as danger; a "soak" area is a tower for one person.
 ---@field Validated? boolean SetScriptedArea only.
 ---@field ReplaceCast? boolean SetScriptedArea only.
 ---@field CasterId? integer SetScriptedArea only.
@@ -11109,6 +11111,57 @@ function SpellGeometry.IterateTethers() end
 ---@return boolean inside
 function SpellGeometry.ContainsXZ(area, x, z, padding) end
 
+---Seconds until the soonest danger area hurts a point, or the straight line from it to a
+---second one, with the padding of the dodge round every area. Reads the areas of the
+---calling addon's own danger grid while it has one, without those that cover its whole
+---floor; else every area whose Counts is true (padding 1 yalm). Circles that move with
+---other players do not count.
+---@param x number
+---@param z number
+---@param toX? number The line's end; without it only the point.
+---@param toZ? number
+---@param ignoredActions? integer[] Action IDs whose areas do not count.
+---@return number? seconds 0 while one hurts now; nil without any.
+function SpellGeometry.GetDangerIn(x, z, toX, toZ, ignoredActions) end
+
+---The next push for the player, by a cast's row (MechanicFields.Push) or a Knockbacks entry
+---of the calling addon's own danger grid, and where it leaves the player from the present
+---place: the same place when the player stands outside every pushing area. Walls and the
+---arena are known only with such a grid.
+---@return number? activatesIn Seconds until the push; nil without one that moves the player.
+---@return number? x
+---@return number? y
+---@return number? z
+---@return boolean? thrownOut True: past the grid's arena.
+function SpellGeometry.GetNextPush() end
+
+---A gaze about to go off: it hits who faces its source then, or who does not when Toward is set.
+---@class Api.SpellGeometry.Gaze
+---@field ActionId integer
+---@field X number # The source.
+---@field Y number
+---@field Z number
+---@field ActivatesIn number # Seconds until it goes off.
+---@field ExpiresIn number # Seconds until the facing no longer matters.
+---@field Toward boolean # Look at the source instead of away from it.
+
+---The gazes whose area holds the player: circle casts whose effect on the caster is the game's
+---eye, and actions with a row of kind gaze. An ignored action's does not count.
+---@return Api.SpellGeometry.Gaze[]? gazes nil without any.
+function SpellGeometry.GetGazes() end
+
+---Whether the dodge has something to do besides leaving areas: someone, you included, carries a
+---spread, stack or tankbuster head marker, or a tower stands. A danger grid with Tracked then
+---keeps away, gathers or stands in the tower, also while no danger area shows yet.
+---@return boolean reacts
+function SpellGeometry.HasReactions() end
+
+---The areas whose Counts is true that hurt now and stay: ground objects and areas that
+---last 1 s or more. For Navigation.SetAvoidedAreas, so a route goes round them.
+---@param margin? number Yalms every area is grown by on each side, 0 to 5; default 0. Another value raises.
+---@return Api.SpellGeometry.AreaInput[] areas A new list.
+function SpellGeometry.GetLastingAreas(margin) end
+
 ---The options in effect: the user's World visuals settings combined with every
 ---running addon's drawing layer. Tracking options are always on and belong to the runtime.
 ---@return Api.SpellGeometry.Options options
@@ -11166,8 +11219,11 @@ function SpellGeometry.ClearScriptedAreas() end
 ---@field Group? integer # Safe zones only: zones of one group are alternatives (stand in any one); groups that count at the same time are separate duties. Default 0.
 
 ---A push the game gives every player at a known time: away from (X, Z), or along Heading
----for every position. The way stands beforehand where the landing place is safe; a wall or
----the edge of the shown floor stops the push. No step is planned from 0.2 s before it to
+---for every position. A Tracked grid knows the pushes of casts itself (MechanicFields.Push);
+---one for which the player's Surecast or Arm's Length lasts, or any with NoKnockback on, is
+---left out. The way stands beforehand where the landing place is safe; a wall or the edge of
+---the floor stops the push, and being thrown past the grid's arena over open floor weighs
+---like a lethal hit. Pushes within 0.5 s of each other count as one. No step is planned from 0.2 s before it to
 ---0.8 s after it.
 ---@class Api.SpellGeometry.GridKnockback
 ---@field X? number # Origin of a push away from a point; not needed with Heading.
@@ -11190,7 +11246,7 @@ function SpellGeometry.ClearScriptedAreas() end
 ---@field FromX? number # Where a walk starts, usually the player; default the centre.
 ---@field FromY? number
 ---@field FromZ? number
----@field Radius? number # Cells farther from the centre are not shown; default and most 25 yalms.
+---@field Radius? number # Cells farther from the centre are not used; default and most 40 yalms. Only those within 25 yalms of From are drawn.
 ---@field ArenaX? number # Centre of an arena that limits the shown cells.
 ---@field ArenaZ? number
 ---@field ArenaRadius? number # A round arena, when above 0.
@@ -11203,15 +11259,16 @@ function SpellGeometry.ClearScriptedAreas() end
 ---@field KeepX? number # A place to stay near, such as the target.
 ---@field KeepZ? number
 ---@field KeepRadius? number # Cells farther from it cost a little per second; default 0, none.
----@field Tracked? boolean # The DLL takes the danger areas from its own tracker (those whose Counts is true), every frame while the grid is kept fresh; Areas is then ignored, and the way is planned at the character's real speed when that is lower than Speed or was just measured higher. Default false.
+---@field Tracked? boolean # The DLL takes the danger areas from its own tracker (those whose Counts is true) again every 0.1 s while the grid is kept fresh; Areas is then ignored, and the way is planned at the character's real speed when that is lower than Speed or was just measured higher. Default false.
 ---@field Move? boolean # With Plan: the DLL walks the way's first walk itself; read it with SpellGeometry.GetDangerDodge. Default false.
----@field StartEarly? number # With Move: seconds the walk starts before the way must leave, 0 to 10; default 1.
+---@field CastSeconds? number # With Move: the cast time in seconds of the action the fight wants next, 0 to 10; 0 or nil: instant actions only. The walk stands for that cast while it fits (GetDangerDodge castBudget).
+---@field FinishCasts? boolean # With Move: a cast under way always ends before the walk goes on, even if a hit lands meanwhile. Default false: a cast that no longer fits is cut.
 ---@field Areas? (Api.SpellGeometry.DangerArea|Api.SpellGeometry.GridArea)[] # The 64 that hit soonest count.
----@field SafeZones? (Api.SpellGeometry.DangerArea|Api.SpellGeometry.GridArea)[] # Places to stand, such as a tower; the first 32 count.
----@field Knockbacks? Api.SpellGeometry.GridKnockback[] # At most 4.
+---@field SafeZones? (Api.SpellGeometry.DangerArea|Api.SpellGeometry.GridArea)[] # Places to stand; the first 32 count. With Tracked the DLL adds the open towers itself; a zone given here that counts at a tower's moment stands in for it.
+---@field Knockbacks? Api.SpellGeometry.GridKnockback[] # At most 8.
 ---@field Holds? Api.SpellGeometry.GridHold[] # At most 4.
 
----Sets the danger grid: 100 x 100 cells of 0.5 yalms around a centre, each knowing which of
+---Sets the danger grid: 160 x 160 cells of 0.5 yalms around a centre, each knowing which of
 ---the given areas touch it and when. The DLL draws the shown cells on the floor, from green
 ---(no hit within 6 s) through yellow and orange to red (hit now), and a safe zone's cells
 ---blue, while the user's telegraph drawing and its "Danger grid" option are on. There is one
@@ -11245,8 +11302,10 @@ function SpellGeometry.SetIgnoredActions(actionIds) end
 ---The search runs on a worker thread from the grid as it was sent, at most every 0.1 s (1.5
 ---ms for one area, up to 30 ms for 32 areas over 12 s): the way is there a moment after the
 ---first SetDangerGrid, and each later one is searched from the newest From. A way older
----than 1 s is dropped. The place the last way walked to stays the cheaper one, so the way
----does not jump between equal places.
+---than 1 s is dropped. A found way stays until the areas it was searched against change
+---(added, removed, moved or retimed), the player is more than 2 yalms off it, its first
+---walk is done, or a newer way takes clearly less hit; a way about as good never replaces
+---it, so the place does not jump between equal places.
 ---@return boolean valid False without a grid of this addon, a way, or anything to avoid; nothing else follows then.
 ---@return boolean? safe No moment of the way lies in a danger area.
 ---@return number? moveIn Seconds until the walk has to be ordered: the first step less the start delay the DLL measured for this character (the time from a walk's order to its first movement) when the DLL walks the way itself, else until the first step; nil when the way never moves.
@@ -11270,12 +11329,17 @@ function SpellGeometry.GetDangerGridPlan() end
 ---what the way went round, and stops on the place itself (the game's own move-to stops up
 ---to a yalm short). While the game takes no walk input or moves the player (a knockback)
 ---it waits. It ends its walk when the grid is cleared, no longer asks for Move, goes stale
----or nothing is left to avoid. An area that covers every shown cell cannot be avoided and
+---or nothing is left to avoid. The walk goes early: at once, unless walking now takes more
+---hit than at the way's own time (an area to wait out). It stops only for the player's cast
+---under way and, once the global cooldown is up, up to 0.5 s for the next cast (CastSeconds)
+---to start, each while it fits (castBudget), and walks on while the cooldown runs. A cast that
+---no longer fits sends it to the place without a stop (urgent). On the place it holds, and the
+---fight casts there. An area that covers every shown cell cannot be avoided and
 ---is left out of the way. While the state is "walking" only this walk moves the player:
 ---the navigation follower holds its route (and goes on after it without a Stuck), and
 ---Movement.MoveTo, Stop, Land, SetAutoRun, SetWalking and Mount return false, "Dodging".
----@return "idle"|"waiting"|"walking"|"holding" state idle: no grid that asks, or nothing to avoid. waiting: a walk is planned. holding: arrived, or the way stays where the player stands.
----@return number? moveIn Seconds until the walk starts; 0 while walking, nil with none planned.
+---@return "idle"|"waiting"|"walking"|"holding" state idle: no grid that asks, or nothing to avoid. waiting: standing before or during the walk (an area to wait out, a cast). holding: arrived, or the way stays where the player stands.
+---@return number? castBudget The longest cast time in seconds that may start now, at most 8.3: such a cast ends before the walk must go on. It counts the last 0.4 s of a cast, in which the character may already walk; add no margin of your own. 0 while urgent; nil while idle. Start a cast only while the state is not "walking" and its cast time is not above this.
 ---@return number? x The place the walk ends at; nil without one.
 ---@return number? y
 ---@return number? z
@@ -11284,6 +11348,7 @@ function SpellGeometry.GetDangerGridPlan() end
 ---@return number hitWeight The summed weight of what still hits the way; 0 for a safe way.
 ---@return boolean blocked The walk is ordered but the character does not move (rooted, stunned, held): the way is then planned at a crawl.
 ---@return "noGrid"|"noSearch"|"noWalk"|"searching"|"offGrid"|"offFloor"|"nothingToAvoid"|nil why Only while idle: noGrid (this addon has no fresh grid: none set, cleared, or not sent for a while), noSearch (the grid asks for no Plan), noWalk (it asks for no Move), searching (no way was searched for this grid yet), offGrid or offFloor (the player stands outside the grid, or more than 2 yalms from any floor it shows), nothingToAvoid.
+---@return boolean urgent Only instant actions now: the walk has no slack left, or a wanted cast did not fit and the walk runs to the place.
 function SpellGeometry.GetDangerDodge() end
 
 ---Where a mechanic's knowledge comes from, weakest first: name (a guess from the game's
@@ -11315,10 +11380,18 @@ function SpellGeometry.GetDangerDodge() end
 ---@field Points Api.SpellGeometry.PatternPoint[] # 1 to 64.
 ---@field Layouts Api.SpellGeometry.PatternLayout[] # At most 16; they need 2 or more points and a WaveGapSeconds.
 
----A cast its caster follows at once with another too short to dodge.
+---The hit that follows an action. Alone: a cast its caster follows at once with another too
+---short to dodge. With Kind "stack", "spread" or "tankbuster" the action only names a person
+---(its target) and the follow-up goes from the caster toward them, wherever they stand then:
+---the dodge stands in a stack's line and out of any other.
 ---@class Api.SpellGeometry.FollowUp
 ---@field ActionId integer # The follow-up action.
----@field HoldSeconds number # Its area stands this long after the lead ends (above 0, at most 30).
+---@field HoldSeconds number # Above 0, at most 30. Its area stands this long after the lead ends; on a person, the hit comes this long after it (give or take 1 s).
+
+---A cast that moves who stands in its area as it hits.
+---@class Api.SpellGeometry.Push
+---@field Distance number # Yalms, 0.5 to 60.
+---@field Direction? string # "away" from the area's origin (default), "toward" it, "forward" along the area's heading or "back" against it.
 
 ---A correction of one mechanic: every field optional, only the given ones apply, each over
 ---the same field of the evidence and the shipped row. The area fields (Shape and its sizes,
@@ -11329,8 +11402,8 @@ function SpellGeometry.GetDangerDodge() end
 ---tether appearing (its target, source or midpoint). On a key other than action a Shape makes
 ---the row an area; without one an object's Radius is a ground circle and a marker's its
 ---carrier's circle. vfx, mapeffect and animation rows start no area and take only Kind, Ignore,
----Radius, Weight and Note. FollowUp, Pattern, SafeDistance and Hits are for actions, Anchor for
----actions and tethers, SourceBaseId for tethers. A Shape needs its size in the same table:
+---Radius, Weight and Note. FollowUp, Pattern, Push, SafeDistance, Hits, Takers and Look are for
+---actions, Anchor for actions and tethers, SourceBaseId for tethers. A Shape needs its size in the same table:
 ---Radius (a rectangle Radius or Length) and a donut's InnerRadius, a cone's HalfAngle, a
 ---rectangle's HalfWidth.
 ---@class Api.SpellGeometry.MechanicFields
@@ -11355,9 +11428,12 @@ function SpellGeometry.GetDangerDodge() end
 ---@field Anchor? string # Actions: "caster" (default) or "target", the first person an instant use hits. Tethers: "target" (default), "source", or "midpoint" (fixed between the two ends, facing 0).
 ---@field SourceBaseId? integer # Tethers: only a tether leaving an entity with this base ID counts.
 ---@field Hits? integer # Actions, 1 to 99: the area stays for that many further effects of the action by the same caster, the last one ending it; at most Duration, else 30 s.
+---@field Takers? integer # Actions of kind soak (a tower), 0 to 99: the people it needs, 0 for everyone; default 1. Its Roles keep out of it.
+---@field Look? string # Actions of kind gaze: "away" from the source (default) or "toward" it.
 ---@field SafeDistance? number # Actions of kind proximity: yalms to keep from the blast's origin; the dodge treats it as a circle of that radius. Replaces the learned distance.
 ---@field FollowUp? Api.SpellGeometry.FollowUp
 ---@field Pattern? Api.SpellGeometry.Pattern
+---@field Push? Api.SpellGeometry.Push # Without a Kind the mechanic is "knockback": its area is not avoided.
 ---@field Note? string # One line, at most 200 bytes.
 
 ---One further part of a hit: its shape, place and time.
@@ -11434,6 +11510,7 @@ function SpellGeometry.GetDangerDodge() end
 ---@field LastSeenUnix integer? # Actions: when last used, Unix seconds.
 ---@field FollowUp Api.SpellGeometry.FollowUp?
 ---@field Pattern Api.SpellGeometry.Pattern?
+---@field Push Api.SpellGeometry.Push?
 ---@field Note string?
 ---@field Override Api.SpellGeometry.MechanicOverride? # nil without a correction.
 
@@ -11461,6 +11538,13 @@ function SpellGeometry.GetMechanics(filter) end
 ---@return string? reason Why nothing changed: an unknown key or field, a wrong type, a value out of range, a shape without its size, a field the key does not take, a full table (4096 rows) or a file that could not be written.
 function SpellGeometry.SetMechanicOverride(key, id, fields) end
 
+---One mechanic as Mechanics.txt lines, ready to paste: the shipped row with your correction
+---over it, one line per part, angles in degrees, the Note last.
+---@param key Api.SpellGeometry.MechanicKey Raises for an unknown key.
+---@param id integer
+---@return string? rows Lines joined by "\n"; nil without a shipped row or a correction.
+function SpellGeometry.GetMechanicRows(key, id) end
+
 ---Removes every correction you made; not available to community addons.
 ---@return integer removed How many mechanics changed.
 function SpellGeometry.ClearMechanicOverrides() end
@@ -11471,7 +11555,7 @@ function SpellGeometry.ClearMechanicOverrides() end
 ---@class Api.SpellGeometry.Audit
 ---@field Mechanic Api.SpellGeometry.Mechanic # The action's GetMechanics row.
 ---@field ActionId integer
----@field Verdict "unseen"|"telegraph"|"larger"|"smaller"|"unpredicted"|"ok" # unseen: fewer than 2 uses. telegraph: nobody was ever hit and someone stood inside. larger: someone was hit outside every predicted area. smaller: from 3 uses, some inside were hit and some were not. unpredicted: a hit without any area, for an action that is not single target.
+---@field Verdict "unseen"|"telegraph"|"larger"|"smaller"|"unpredicted"|"ok" # unseen: fewer than 2 uses. telegraph: nobody was ever hit and someone stayed inside. larger: someone was hit outside every predicted area. smaller: from 3 uses, some inside were hit and some were not. unpredicted: a hit without any area, for an action that is not single target.
 ---@field Uses integer
 ---@field UsesWithTrackerArea integer # Uses the DLL had an area for.
 ---@field UsesWithAddonAreaOnly integer # Uses only an addon's scripted area covered.
@@ -11480,7 +11564,7 @@ function SpellGeometry.ClearMechanicOverrides() end
 ---@field HitInside integer # People hit inside a predicted area.
 ---@field HitOutside integer # People hit outside every predicted area of a use that had one.
 ---@field HitWithoutArea integer # People hit in a use without any area.
----@field MissInside integer # People inside a predicted area who were not hit.
+---@field MissInside integer # People inside a predicted area who were not hit; one walking out as a cast ends is not counted.
 ---@field FarthestHit number? # Yalms from the area's origin (the caster without an area) to the farthest person hit.
 ---@field NearestMiss number? # Yalms to the nearest person present who was not hit.
 ---@field DamageHits integer # Hits with a damage value and a known max HP.
@@ -11638,12 +11722,12 @@ function SpellGeometry.StopReplay() end
 ---@class Api.SpellGeometry.ReplayDodge
 ---@field State "idle"|"waiting"|"walking"|"holding"
 ---@field Why string? # Why it is idle: "noGrid", "noSearch", "noWalk", "searching", "offGrid", "offFloor" or "nothingToAvoid".
----@field MoveIn number? # Seconds until the walk starts; 0 while walking, nil without a walk.
+---@field CastBudget number? # Seconds a cast started now may take before the walk must go on; 0 while urgent, nil while idle.
+---@field Urgent boolean # Only instant actions now.
 ---@field ArriveIn number? # Seconds until the way reaches its first place.
 ---@field X number? # The place the walk goes to.
 ---@field Y number?
 ---@field Z number?
----@field Safety "margin"|"hitFree"|"leastHit"|nil # The way stays out of every area with the full padding; with half or none; takes the least hit. Nil without a way.
 ---@field Safe boolean # No moment of the way lies in a danger area.
 ---@field HitSeconds number # Seconds of the way inside danger areas.
 ---@field HitWeight number # Summed weight of the hits the way takes.
@@ -12861,6 +12945,22 @@ function Routines.GetToggle(routineId, toggleId) end
 ---@return boolean saved
 function Routines.SetToggle(routineId, toggleId, value) end
 
+---How MinionCore's danger avoidance moves the player while the calling addon's routine runs:
+---"on" (the default) cuts a cast that would end too late, "finishCasts" lets every cast under
+---way end first, "off" moves the player for no danger at all (no dodge, no fight plan place,
+---no turn away from a gaze, no stop for Pyretic). Lasts until the routine sets it again or
+---stops; every start begins with "on". Raises for another value.
+---@param avoidance "on"|"finishCasts"|"off"
+---@return boolean set False unless the calling addon's routine is the running one.
+function Routines.SetAvoidance(avoidance) end
+
+---The avoidance in force and what MinionCore's dodge does now. Start a cast only while it is
+---not "walking" and the cast time is not above castBudget.
+---@return "on"|"finishCasts"|"off" avoidance "on" while no routine runs.
+---@return "idle"|"waiting"|"walking"|"holding" state idle: nothing to avoid. waiting: standing before or during the walk (an area to wait out, a cast). holding: arrived, or no walk needed.
+---@return number? castBudget The longest cast time in seconds that ends before the walk must go on; nil while idle: any.
+function Routines.GetAvoidance() end
+
 ---Metadata of every registered routine (never callbacks or another addon's data).
 ---@return Api.Routines.Info[] routines
 function Routines.List() end
@@ -12879,7 +12979,7 @@ function Routines.RegisterEngine(engine) end
 ---replies MinionCore.md beside this file lists; the plans surface
 ---also selects, starts and tries plans and sets their settings. An unknown
 ---surface name is refused as unknown_surface. Surface "automatedReactions", request.op:
----  "get": selfHealBelow, mitigationBelow, goSound, the active
+---  "get": selfHealBelow, mitigationBelow, goSound, dutySupportNoKnockback, the active
 ---    profile, the number of actions with the player's own reactions
 ---    (overrides), state, the 8 most frequent reasons, the 8 latest decisions,
 ---    catalog counts, and the tokens `registration` and `revision` (a string;
@@ -12890,7 +12990,7 @@ function Routines.RegisterEngine(engine) end
 ---    intent, enabled, targetsMe?, npcBaseId?, delay?, cooldown?) and
 ---    personal (the player's own list, else the catalog's).
 ---  "configure" { expectedRegistration, expectedRevision, set = { profile?,
----    goSound?, selfHealBelow? (1 to 95), mitigationBelow? (1 to 95) } }:
+---    goSound?, dutySupportNoKnockback?, selfHealBelow? (1 to 95), mitigationBelow? (1 to 95) } }:
 ---    absolute values for the active profile, applied together or not at all.
 ---    The reactions are always on; there is no switch.
 ---  "reaction" { expectedRegistration, expectedRevision, actionId, change,
@@ -12923,6 +13023,7 @@ function Routines.GetData(id) end
 
 ---Replaces the JSON of a user file. The engine reads it in the next update; an
 ---invalid text keeps the file but marks the routine invalid.
+---Not available to community addons.
 ---@param id string A "user:" routine.
 ---@param data string 1 byte to 256 KiB.
 ---@return boolean? saved
@@ -12939,6 +13040,7 @@ function Routines.SetData(id, data) end
 function Routines.Duplicate(id, fileName) end
 
 ---Deletes a user file. Ask the player first; it cannot be undone.
+---Not available to community addons.
 ---@param id string A "user:" routine.
 ---@return boolean? deleted
 ---@return "unknown"|"readOnly"|"writeFailed"|nil reason
@@ -12992,6 +13094,7 @@ function Plans.List() end
 function Plans.GetData(id) end
 
 ---Replaces the JSON of one of the player's plan files. It is read again in the next update.
+---Not available to community addons.
 ---@param id string A "user:" plan.
 ---@param data string 1 byte to 256 KiB.
 ---@return boolean? saved
@@ -13015,6 +13118,7 @@ function Plans.Create(data, name) end
 function Plans.Duplicate(id, name) end
 
 ---Deletes one of the player's plan files. Ask the player first; it cannot be undone.
+---Not available to community addons.
 ---@param id string A "user:" plan.
 ---@return boolean? deleted
 ---@return "unknown"|"readOnly"|"writeFailed"|nil reason
@@ -13111,6 +13215,7 @@ function QuestProfiles.List() end
 function QuestProfiles.GetData(id) end
 
 ---Replaces the JSON of one of the player's profile files. It is read again in the next update.
+---Not available to community addons.
 ---@param id string A "user:" profile.
 ---@param data string 1 byte to 256 KiB.
 ---@return boolean? saved
@@ -13134,6 +13239,7 @@ function QuestProfiles.Create(data, name) end
 function QuestProfiles.Duplicate(id, name) end
 
 ---Deletes one of the player's profile files. Ask the player first; it cannot be undone.
+---Not available to community addons.
 ---@param id string A "user:" profile.
 ---@return boolean? deleted
 ---@return "unknown"|"readOnly"|"writeFailed"|nil reason
@@ -13166,7 +13272,8 @@ function QuestProfiles.GetRevision() end
 ---launcher's next sync (CommunityModules/outbox: .json files of at most 16 KiB,
 ---at most 64, names without a folder). Files are listed without their text and
 ---read one at a time. Names are relative paths of at most two levels whose
----segments use letters, digits, '_', '-' and '.'; links and junctions are never
+---segments use letters, digits, '_', '-' and '.', do not end in '.' and are no
+---Windows device name (CON, NUL, COM1 and the like); links and junctions are never
 ---listed, read, written or removed.
 ---@class Api.QuestModules
 ---@type Api.QuestModules
@@ -13279,7 +13386,7 @@ function QuestModules.GetRevision() end
 ---@field image? string # A PNG file of the addon drawn instead of `iconId` and the glyph, as a square: its path in the addon folder, such as "images/farm.png", up to 128 bytes. At most 512 KiB and 128 x 128 pixels, any smaller size works; 64 x 64 stays sharp at every UI scale. A published addon carries it in its package. Read once per addon load, so reload the addon after editing it. A missing, bad or too large file raises.
 ---@field color? string|integer # The glyph's color: an IconColors name ("red") or 0xAARRGGBB; the alpha is ignored. Does not change a game icon or an image.
 ---@field background? string|integer # The tile's fill, as `color`. The text turns dark on a light fill. The chosen tile keeps the accent fill with a plain glyph.
----@field group? string # Section heading in the picker, up to 32 bytes. Entries with the same text share a section, also from other modes and addons. MinionCore's sections come first, then the others in the order their group first appears; tiles in a section are sorted by name. Without a group: the section without a heading at the top. "MinionCore" is MinionCore's own and raises for other addons.
+---@field group? string # Section heading in the picker, up to 32 bytes. Entries with the same text share a section, also from other modes and addons. MinionCore's sections come first, then the others in the order their group first appears; tiles in a section are sorted by name. Without a group: the section without a heading at the top. "MinionCore" is MinionCore's own and raises for other addons. A community addon's tiles always stand under "Community".
 
 ---A bot mode registration for MinionCore.
 ---@class Api.Modes.Definition: Api.Modes.Look

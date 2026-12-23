@@ -61,6 +61,37 @@ local function RegisterEngine(engine)
 end
 ```
 
+### Protect a cast from danger avoidance
+
+A caster's step that starts only casts which end before the dodge must walk, and lets one important cast end whatever comes.
+
+Changes game state. Uses `Routines.SetAvoidance`, `Routines.GetAvoidance`.
+
+```lua
+local BIG_CAST = 162 -- Flare: worth a hit; every other cast may be cut
+local castAction = nil
+
+local function CasterStep()
+    local player, target = Entities.GetPlayer(), Target.Get()
+    if not player or not target then
+        return
+    end
+    castAction = castAction or Actions.GetAction(ActionType.Action, BIG_CAST)
+    local casting, actionId = player:GetCastInfo()
+    Routines.SetAvoidance(casting and actionId == BIG_CAST and "finishCasts" or "on") -- "off": no dodging at all
+    local _, dodge, castBudget = Routines.GetAvoidance()
+    local castSeconds = (castAction and castAction.AdjustedCastTime or 0) / 1000
+    local fits = dodge ~= "walking" and (not castBudget or castSeconds <= castBudget)
+    if fits and castAction and castAction:GetUseStatus(target) == 0 then
+        Actions.Use(ActionType.Action, BIG_CAST, target)
+    end
+end
+
+function OnLoad()
+    Routines.Register({ id = "myaddon.blm", name = "Black Mage", jobs = { 7, 25 }, OnUpdate = CasterStep })
+end
+```
+
 ### Read the routine for this job and its toggles
 
 The routine the current job runs, whether it runs now, its toggle values, how many routines fit this job, and a readable routine's JSON size.
@@ -176,6 +207,8 @@ local saved, reason =
 - `Routines.Select(classJobId, routineId, pvp)`: Chooses the routine for a job and saves it, as the panel's routine picker does. See recipe "Choose a routine and set its toggle".
 - `Routines.GetToggle(routineId, toggleId)`: See recipe "Read the routine for this job and its toggles".
 - `Routines.SetToggle(routineId, toggleId, value)`: Sets and saves a toggle, as clicking its chip in the panel does. See recipe "Choose a routine and set its toggle".
+- `Routines.SetAvoidance(avoidance)`: How MinionCore's danger avoidance moves the player while the calling addon's routine runs: "on" (the default) cuts a cast that would end too late, "finishCasts" lets every cast under way end first, "off" moves the player for no danger at all (no dodge, no fight plan place, no turn away from a gaze, no stop for Pyretic). See recipe "Protect a cast from danger avoidance".
+- `Routines.GetAvoidance()`: The avoidance in force and what MinionCore's dodge does now. See recipe "Protect a cast from danger avoidance".
 - `Routines.List()`: Metadata of every registered routine (never callbacks or another addon's data). See recipe "Read the routine for this job and its toggles".
 - `Routines.RegisterEngine(engine)`: Registers the engine for data routines and user files. See recipe "Copy a routine into the user's files".
 - `Routines.GetData(id)`: The JSON of a data routine the caller may read. See recipe "Copy a routine into the user's files".

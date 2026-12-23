@@ -432,6 +432,44 @@ function OnLoad()
 end
 ```
 
+### Danger avoidance
+
+MinionCore walks the player out of danger areas while a routine runs, and cuts
+a cast that would end too late. The running routine may change that:
+
+| `Routines.SetAvoidance(...)` | Effect |
+| --- | --- |
+| `"on"` | The default. |
+| `"finishCasts"` | A cast under way always ends first, then the walk goes, even if a hit lands meanwhile. |
+| `"off"` | Nothing moves the player for a danger: no dodge, no walk to a fight plan's place, no turn away from a gaze and no stop for Pyretic. The routine is in charge. MinionCore's walk into range still keeps out of danger areas. |
+
+Only the addon of the running routine may set it (false for anyone else). It
+lasts until the routine changes it or stops; every start begins with `"on"`,
+so set it in `OnStart`, or around one important cast:
+
+```lua
+-- Every update: this cast must go through, others may be cut.
+local player = Entities.GetPlayer()
+local casting, actionId = player:GetCastInfo()
+Routines.SetAvoidance(casting and actionId == MY_BIG_CAST and "finishCasts" or "on")
+```
+
+`Routines.GetAvoidance()` returns the setting, what the dodge does now
+(`idle`, `waiting`, `walking`, `holding`) and the longest cast in seconds that
+still ends in time (nil: no limit). Start a cast only while it does not walk
+and the cast fits:
+
+```lua
+local _, dodge, castBudget = Routines.GetAvoidance()
+if dodge ~= "walking" and (not castBudget or castSeconds <= castBudget) then
+    -- start the cast
+end
+```
+
+A data routine sets `"settings": { "avoidance": "finishCasts" }`, or the
+player does in the Combat Studio under Details. The engine still starts only
+casts that fit; `finishCasts` protects one from a danger that shows up later.
+
 ### Data routines (schema 1)
 
 A data routine is JSON that MinionCore's engine runs, also from the player's
@@ -456,7 +494,7 @@ Routines.Register({ id = "MyAddon.war", name = "My Warrior", jobs = { 3, 21 }, d
 | `id`, `name`, `description`, `icon`, `color`, `jobs`, `mode`, `role`, `tags`, `toggles` | As in the registration. |
 | `actionMode` | `reborn` (default) or `evolved` (patch 8.0; refused before it). |
 | `gamePatch`, `levelRange` | Informational: a patch string, `[min, max]`. |
-| `settings` | `tickMs` (50 to 250, default 100), `queueWindow` (default 0.5 s), `abilityLock` (default 0.6 s). |
+| `settings` | `tickMs` (50 to 250, default 100), `queueWindow` (default 0.5 s), `abilityLock` (default 0.6 s), `avoidance` (`on`, `finishCasts` or `off`, below). |
 | `opener`, `gcd`, `ogcd` | Entries: at most 64 per lane, 128 in all; `gcd` needs one. |
 | `intents` | `{ <intent>: [entries] }`, at most 8 each; `[]` turns an intent off. |
 | `reactions` | Reserved: `[]`. |
@@ -546,7 +584,8 @@ return Routines.CallEngine("automatedReactions", { op = "reaction",
 A stale token changes nothing (`stale_registration`, `stale_revision`). Put
 back what you changed (`change = "reset"` returns an action to the catalog).
 The shared thresholds are also published settings of every MinionCore mode:
-`reactionHealBelow`, `reactionMitigateBelow`, `guideGoSound`.
+`reactionHealBelow`, `reactionMitigateBelow`, `guideGoSound`,
+`dutySupportNoKnockback`.
 
 ## Fight plans
 

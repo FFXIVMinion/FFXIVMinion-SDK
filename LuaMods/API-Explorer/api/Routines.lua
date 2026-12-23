@@ -70,6 +70,22 @@ Routines.Register({
             sideEffect = "Flips the demo routine's AoE toggle.",
         },
         {
+            id = "Routines.SetAvoidance", name = "SetAvoidance", kind = "function", action = "nextAvoidance", command = true,
+            signature = "Routines.SetAvoidance(avoidance: \"on\"|\"finishCasts\"|\"off\"): boolean",
+            summary = "How danger avoidance moves the player while your routine runs: on, casts under way end first, or off.",
+            sideEffect = "Steps to the next setting: on, finishCasts, off. Needs the demo routine running.",
+            parameters = { row("avoidance", "string", "on, finishCasts or off. Every start of a routine begins with on.") },
+            returns = { row("set", "boolean", "False unless the calling addon's routine is the running one.") },
+            failure = "Raises for another value.",
+        },
+        {
+            id = "Routines.GetAvoidance", name = "GetAvoidance", kind = "function", liveKey = "routines.avoidance",
+            signature = "Routines.GetAvoidance(): string, string, number?",
+            summary = "The avoidance in force and what MinionCore's dodge does now.",
+            returns = { row("avoidance", "string", "on, finishCasts or off."), row("state", "string", "idle, waiting, walking or holding."),
+                row("castBudget", "number?", "The longest cast in seconds that still ends in time; nil while idle.") },
+        },
+        {
             id = "Routines.GetData", name = "GetData", kind = "function", liveKey = "routines.data",
             signature = "Routines.GetData(id: string): string?, string?",
             summary = "JSON of a data routine: user files and local data routines. Shown: the routine for your job.",
@@ -84,7 +100,7 @@ local data = Routines.GetData("user:My routine")
 local saved, reason =
     Routines.SetData("user:My routine", data)]],
             signature = "Routines.SetData(id: string, data: string): boolean?, string?",
-            summary = "Replaces the JSON of a user file; the engine reads it in the next update.",
+            summary = "Replaces the JSON of a user file; the engine reads it in the next update. Not available to community addons.",
             parameters = { row("id", "string", "A user: routine."), row("data", "string", "JSON, 1 byte to 256 KiB.") },
             returns = { row("saved", "boolean?", "True when written; invalid JSON keeps the file but marks the routine invalid."),
                 row("reason", "string?", "unknown, readOnly, tooLarge, invalidName or writeFailed.") },
@@ -93,7 +109,7 @@ local saved, reason =
             id = "Routines.Delete", name = "Delete", kind = "function", command = true,
             example = "-- Ask the player first.\nlocal deleted, reason = Routines.Delete(\"user:My routine\")",
             signature = "Routines.Delete(id: string): boolean?, string?",
-            summary = "Deletes a user file. Ask the player first; it cannot be undone.",
+            summary = "Deletes a user file. Ask the player first; it cannot be undone. Not available to community addons.",
             parameters = { row("id", "string", "A user: routine.") },
             returns = { row("deleted", "boolean?", "True when removed."), row("reason", "string?", "unknown, readOnly or writeFailed.") },
         },
@@ -214,6 +230,9 @@ function RoutinesApiExplorer.Refresh(app, state)
     app.live["routines.demoActive"] = demoOk and (App.FormatBoolean(demoActive) .. ", " .. state.updates .. " updates") or "Unavailable"
     local toggleOk, toggle = app:CheckedCall("Routines", "Routines.GetToggle", Routines.GetToggle, demoId, "aoe")
     app.live["routines.toggle"] = toggleOk and App.Display(toggle) or "Unavailable"
+    local avoidanceOk, avoidance, dodge, castBudget = app:CheckedCall("Routines", "Routines.GetAvoidance", Routines.GetAvoidance)
+    app.live["routines.avoidance"] = avoidanceOk
+        and (avoidance .. ", " .. dodge .. ", cast budget " .. (castBudget and string.format("%.1f s", castBudget) or "nil")) or "Unavailable"
     if activeOk and id then
         local dataOk, data, reason = app:CheckedCall("Routines", "Routines.GetData", Routines.GetData, id)
         app.live["routines.data"] = dataOk and (data and (#data .. " bytes") or ("nil, " .. tostring(reason))) or "Unavailable"
@@ -317,6 +336,9 @@ function RoutinesApiExplorer.Execute(app, state, action)
         App.AddRow(result, "invoked", invoked)
         state.lastResult = result
         return
+    elseif action == "nextAvoidance" then
+        local following = { on = "finishCasts", finishCasts = "off", off = "on" }
+        ok, first = app:CheckedCall("Routines", "Routines.SetAvoidance", Routines.SetAvoidance, following[Routines.GetAvoidance()])
     elseif action == "flipToggle" then
         local current = Routines.GetToggle(demoId, "aoe")
         if current == nil then

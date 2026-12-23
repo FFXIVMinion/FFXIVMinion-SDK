@@ -112,7 +112,7 @@ add("commands", "Market.SetKnownPrice", "SetKnownPrice", "function",
     "Store a price in the price book: here the board's cheapest listing of the Item ID above on the current world.",
     { row("itemId", "integer", "Item row ID."), row("hq", "boolean", "Quality."), row("worldId", "integer", "World row ID."),
       row("price", "table", "Listing, Sold, SalesPerDay?, SeenAt, AskedAt?.") },
-    { row("stored", "boolean", "False while the book is unavailable.") }, "SetKnownPrice").sideEffect = "Replaces the stored price."
+    { row("stored", "boolean", "False while the book is unavailable or full.") }, "SetKnownPrice").sideEffect = "Replaces the stored price."
 add("commands", "Market.AddSaleRecord", "AddSaleRecord", "function",
     "Market.AddSaleRecord(record: table): boolean",
     "Add a record to the logged-in character's sale history; bot modes add one per sale, store and listing.",

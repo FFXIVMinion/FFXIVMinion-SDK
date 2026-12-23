@@ -63,16 +63,26 @@ around protected content.
 
 - Selling or sharing goes through the FFXIVMinion store as a protected package.
   Store developers are invited and may sell. Community creators sign up on
-  the website's account page (paid Premium at least 30 days old, verified
+  the website's creator page (paid Premium at least 30 days old, verified
   email) and publish free addons.
 - A community addon is always free, needs Premium to run, waits for approval
   per version and cannot call the functions marked "Not available to
   community addons." in the SDK declarations (they raise an error naming the
   function). Do not build a community addon on those functions.
-- Publish from the launcher's Developer page or with `minion_creator_overview`,
+- A community addon may add plans, quest profiles and routines, also as new
+  files of the player, but never change or delete the player's own.
+- In the mode picker its tiles stand under the shared "Community" heading,
+  whatever `group` it names.
+- It may cover the same content as a paid addon. Copying a paid addon's code,
+  data or texts is refused.
+- Create the addon once on the website, then publish each version from the
+  launcher's Developer page or with `minion_creator_overview`,
   `minion_creator_publish`, `minion_creator_publish_job` and
   `minion_creator_messages`; steps and limits are in AGENTS.md "Publishing
   with tools".
+- A community addon's folder needs a `store.md` whose header holds the store
+  description and tags; page and `icon.png` come from the folder too. Format in
+  AGENTS.md "Community addons".
 - Admitted: addons that extend MinionCore (endgame and PvP combat routines,
   raid tools for the current tier, finite side content MinionCore does not
   cover, and order tools on top of "Get items"). Not admitted as paid addons:

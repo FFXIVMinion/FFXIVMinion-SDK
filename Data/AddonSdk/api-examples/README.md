@@ -25,7 +25,7 @@ by class: call `Api.Navigation.Query:FindPathAsync` as
 | [Combat.md](Combat.md) | Combat holds the API-Lib helpers a combat routine needs. | 59 | 59 |
 | [Markers.md](Markers.md) | Markers reads the target signs (attack 1 to 8, bind, ignore, shapes) placed on objects. | 2 | 2 |
 | [Reactions.md](Reactions.md) | Reactions runs rules of the form "on this event, when this matches, show an alert, mark an area or run a function", with delays and cooldowns. | 13 | 13 |
-| [SpellGeometry.md](SpellGeometry.md) | SpellGeometry reads the telegraphs around you, refreshed once per update. | 43 | 31 |
+| [SpellGeometry.md](SpellGeometry.md) | SpellGeometry reads the telegraphs around you, refreshed once per update. | 49 | 36 |
 | [Timeline.md](Timeline.md) | Timeline runs an encounter script. | 15 | 15 |
 | [Cactbot.md](Cactbot.md) | Cactbot reads cactbot's public raid data, bundled with API-Lib. | 8 | 8 |
 | [Event.md](Event.md) | Event delivers native events to callbacks. | 4 | 4 |
@@ -68,7 +68,7 @@ by class: call `Api.Navigation.Query:FindPathAsync` as
 | [Plans.md](Plans.md) | Plans are MinionCore's fight plans. | 14 | 14 |
 | [QuestModules.md](QuestModules.md) | QuestModules are the quest catalog's module files in four folders. | 11 | 11 |
 | [QuestProfiles.md](QuestProfiles.md) | QuestProfiles are MinionCore's quest profiles. | 10 | 10 |
-| [Routines.md](Routines.md) | Routines are the combat routines MinionCore runs beside the active mode. | 15 | 15 |
+| [Routines.md](Routines.md) | Routines are the combat routines MinionCore runs beside the active mode. | 17 | 17 |
 | [SettingRows.md](SettingRows.md) | Settings rows that look like MinionCore's own: a gray bar, the label at the left, the control from one shared column. Draw calls inside a window; no call makes a table. | 8 | 8 |
 | [System.md](System.md) | System.Config reads and changes the game's own settings (SystemConfig). | 5 | 5 |
 | [Gearsets.md](Gearsets.md) | Gearsets reads the saved gearsets (name, job, item level and the item in each equipment position) and the equipped one, equips a gearset with its glamour plate, and saves the worn gear into one. | 5 | 5 |

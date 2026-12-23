@@ -103,7 +103,7 @@ ApiExplorerRegistry.categories = {
     { id = "Items", groups = { "Inventory", "Items", "Market", "Retainers", "Shop", "Workshop" } },
     { id = "Game UI", groups = { "Agent", "Alerts", "Chat", "GameGUI", "GameGUIActions", "Input" } },
     { id = "Data", groups = { "GameData", "GameEnums" } },
-    { id = "Addon", groups = { "Core", "Event", "GUI", "Modes", "Modifications", "Overlay", "Plans", "QuestModules", "QuestProfiles", "Routines", "SettingRows", "System" } },
+    { id = "Addon", groups = { "Core", "Event", "GUI", "Http", "Modes", "Modifications", "Overlay", "Plans", "QuestModules", "QuestProfiles", "Routines", "SettingRows", "System" } },
     { id = "Other", groups = {} },
 }
 local categoryOfGroup = {}

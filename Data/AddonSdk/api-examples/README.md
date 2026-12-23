@@ -62,6 +62,7 @@ by class: call `Api.Navigation.Query:FindPathAsync` as
 | [LocalDB.md](LocalDB.md) | LocalDB is SQLite storage owned by the addon. | 21 | 21 |
 | [GUI.md](GUI.md) | GUI is Dear ImGui 1.91.5 for addon windows. Part 1 of 2: 11 recipes, 20 function examples, 79 functions shown in recipes. | 262 | 262 |
 | [GUI-2.md](GUI-2.md) | Part 2 of 2: 163 functions shown in recipes. |  |  |
+| [Http.md](Http.md) | Http sends HTTPS requests to Universalis, XIVAPI, Teamcraft and HusbandoMax and nothing else. | 3 | 2 |
 | [Modes.md](Modes.md) | Modes are the bot modes MinionCore runs. | 21 | 20 |
 | [Modifications.md](Modifications.md) | Modifications change the game on this client. | 15 | 14 |
 | [Overlay.md](Overlay.md) | Overlay draws in the 3D world. | 24 | 24 |

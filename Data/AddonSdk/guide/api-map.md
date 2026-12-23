@@ -51,6 +51,7 @@ Declarations: [FFXIVMinion.d.lua](../FFXIVMinion.d.lua) (game and runtime) and [
 | Your own windows | `GUI`, sidebar functions | `RegisterSidebarPanel`, `IsSidebarPanelVisible`, `GUI.Begin`/`GUI.End` in `OnRender` |
 | Timelines and triggers | `Timeline`, `Reactions`, `Cactbot` | `Timeline.Create`, `Reactions.Create`, `Cactbot.RequestTimeline` |
 | Account features | `Addon` | `Addon.FeatureState`, `Addon.HasFeature`, `Addon.TrialEndsIn` |
+| Web services (Premium) | `Http` | `Http.Get`, `Http.Post`, `Http.Poll` (Universalis, XIVAPI, Teamcraft, HusbandoMax) |
 
 ## Rules that hold across groups
 

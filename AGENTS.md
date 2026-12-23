@@ -649,8 +649,8 @@ the same actions are tools, for developers and community creators alike.
    these tools.
 2. Community addons: write `store.md` with its header (see "Store page").
 3. `minion_creator_publish` with `productId` and `addonFolder`: uploads
-   `module.def`, `.lua`, `.json`, `.md` and `.png` files (200 files, 512 KiB
-   per file, 2 MiB in total); other files are left out and listed. Never
+   `module.def`, `.lua`, `.json`, `.md` and `.png` files (500 files, 2 MiB
+   per file, 10 MiB in total); other files are left out and listed. Never
    repeat a publish automatically; each one counts against the limits.
 4. `minion_creator_publish_job` with the `jobId` until `finished`. A failed
    build carries the compiler's error. `versionState` is `waiting`

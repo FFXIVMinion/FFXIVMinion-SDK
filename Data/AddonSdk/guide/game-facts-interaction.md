@@ -22,11 +22,12 @@ Observed: 2026-10-12 to 2026-12-18, game 7.56 to 7.58 (Global). Facts may change
   yalms above or 2 below. Treasure coffers are range-tested by the server
   only: stand right beside them.
 - `Target.IsInInteractRange(target)` asks that range test alone, without
-  interacting. End a walk to an NPC or object when it answers `true` and the
-  object is in sight (`Entity:IsInLineOfSight`), not at a fixed distance from
-  the object's centre: a summoning bell (hitbox 2) is in range 4.3 yalms from
-  its centre, a vendor behind a counter 5.5 yalms away, and a walk to "3
-  yalms" pushes against the counter. `nil` means the game does not test this
+  interacting. End a walk to an NPC or object when it answers `true`, not at
+  a fixed distance from the object's centre: a summoning bell (hitbox 2) is in
+  range 4.3 yalms from its centre, a vendor behind a counter 6.7 yalms and an
+  aetheryte 10.8 yalms away, and a walk to "3 yalms" pushes against the
+  counter. Interact from there first, also when `Entity:IsInLineOfSight` is
+  false (the server often takes it), and walk closer only when nothing opened. `nil` means the game does not test this
   kind on the client.
 - `false, "Rejected"`: the game started no interaction (it cannot see the
   target with the sight check, the player flies or dives, the object offers

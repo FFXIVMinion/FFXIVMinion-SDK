@@ -89,6 +89,9 @@ Observed: 2026-10-21 to 2026-12-17, game 7.57 to 7.58 (Global). Facts may change
   session; the server sends the roster only there. An empty roster never
   means "no retainers". `Retainers.GetInventories()` records persist across
   sessions once read at a bell.
+- MinionCore's plans visit the retainers by themselves (gil, listings,
+  prices, ventures). A plan whose addon does that itself turns it off with
+  `"globalOverwatchOff": ["retainers"]` ([MinionCore.md](../MinionCore.md#turning-global-overwatch-off)).
 - Stopping a workflow at the bell can leave `RetainerSellList` and
   `RetainerSell` open; close them (`GameGUI.CloseRetainerSellList`,
   `GameGUI.CloseRetainerList`) before moving on.

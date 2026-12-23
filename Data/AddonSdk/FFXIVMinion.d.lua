@@ -3650,6 +3650,44 @@ function Market.AddSaleRecord(record) end
 ---@return Api.Market.SaleRecord[] records
 function Market.GetSaleRecords(limit) end
 
+---HTTPS requests to a fixed list of FFXIV services. Needs the `web-requests` feature
+---(Premium; `Addon.HasFeature("web-requests")`); a store addon also needs its product
+---marked Needs Premium. Allowed with any path: `universalis.app`, `xivapi.com`,
+---`v2.xivapi.com`, `ffxivteamcraft.com`, `www.ffxivteamcraft.com`, `husbandomax.com`
+---and `www.husbandomax.com`. Allowed below a path: Teamcraft's data on
+---`raw.githubusercontent.com/ffxiv-teamcraft/...` and its shared lists on
+---`firestore.googleapis.com/v1/projects/ffxivteamcraft/...`. Only `https://`, exact
+---lower-case host names, no port, user information or fragment, no `.`/`..` path
+---segments or encoded dots and slashes; at most 1024 bytes. Redirects are not followed.
+---Each addon has at most 4 requests pending, all addons together 8; answers are at
+---most 2 MiB and never cached. Respect each service's rate limits and terms.
+---@class Api.Http
+---@type Api.Http
+Http = {}
+
+---Sends a GET. Read the answer with Http.Poll.
+---@param url string
+---@return integer? requestId
+---@return string? reason Why nothing was sent: NeedsPremium (the account lacks `web-requests`), NotAllowed (a store addon not marked Needs Premium), InvalidUrl, HostNotAllowed or Busy.
+function Http.Get(url) end
+
+---Sends a POST. Read the answer with Http.Poll.
+---@param url string
+---@param body string At most 64 KiB.
+---@param contentType? string Default `application/json`; printable ASCII, at most 100 characters.
+---@return integer? requestId
+---@return string? reason As Http.Get, plus BodyTooLarge and InvalidContentType.
+function Http.Post(url, body, contentType) end
+
+---The answer to Http.Get or Http.Post. Done and failed answers are returned once,
+---and only to the addon that sent the request.
+---@param requestId integer
+---@return 'pending'|'done'|'failed'|'unknown' state `done` for every HTTP answer, error statuses included; `unknown` for an ID never issued, already read or sent by another addon.
+---@return integer status HTTP status; 0 without an answer.
+---@return string? body The answer's body when done.
+---@return string? reason Why it failed: no connection, ResponseTooLarge, or a refusal as in Http.Get.
+function Http.Poll(requestId) end
+
 ---One roster position in the game's display order. Properties are nil past the roster.
 ---@class Api.Retainer
 ---@field Index integer
@@ -5505,9 +5543,10 @@ function Travel.InvalidateZoneCosts() end
 ---AetheryteId is attuned after the last step; Arrived follows only then, and an
 ---attuned one needs no interaction. With AttuneOnTheWay (default true) a walk
 ---that passes an unattuned main crystal within 6 yalms stops, attunes it and
----goes on; crystals farther away are never sought. Interactions happen only
----within 3 yalms (3D) of the crystal's hitbox edge: a conservative distance, not
----the game's own range. From farther, the journey first walks once towards the
+---goes on; crystals farther away are never sought. The first interaction is made
+---where the game's range test passes (Target.IsInInteractRange), as for the NPCs,
+---objects and crystals of a connection. After one that attuned nothing, from more than
+---3 yalms (3D) off the crystal's hitbox edge, the journey first walks once towards the
 ---nearest point reachable from the player, from one native SamplePosition
 ---call at the crystal's height, which must lie at least 0.25
 ---yalms (the walk's arrival radius) inside that distance; the walk stops as soon as the player is within reach, and gates
@@ -13179,7 +13218,7 @@ function Plans.GetRevision() end
 ---"Other plans". They are not part of `data`, so a player's copy has none.
 ---@class Api.QuestProfiles.Definition: Api.Modes.Look
 ---@field id string # Letters, digits, '_', '-', '.', ':' (1 to 64, not "user:...").
----@field data string # The profile's JSON.
+---@field data string # The profile's JSON. Its `globalOverwatchOff` names what MinionCore does not do by itself while the plan runs, such as "retainers" (MinionCore.md, "Turning Global overwatch off").
 ---@field allowCopy? boolean # Lets players copy a published profile with Duplicate.
 
 ---Quest profiles (MinionCore's Quest Studio profiles): JSON documents, shared

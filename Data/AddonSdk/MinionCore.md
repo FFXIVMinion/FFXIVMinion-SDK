@@ -637,7 +637,7 @@ QuestProfiles.Register({ id = "MyAddon.walk", data = [[
 ]], icon = Icons.Route, color = "green", group = "My pack" })
 ```
 
-A plan is `{ schema, id, name, note?, options?, runWhile?, parts }`; a part
+A plan is `{ schema, id, name, note?, options?, runWhile?, globalOverwatchOff?, parts }`; a part
 `{ id, title, quest?, only?, every? ("day", "week"), loop?, steps }` (at most
 512 parts and 128 steps a part); a step `{ id, action, only?, done?, note?,
 ...the action's fields }`. `only` and `done` are API-Lib conditions. IDs are
@@ -661,6 +661,48 @@ stable. Steps that run free:
 Activities (quests, duties, FATEs, gathering, crafting, travel and the others)
 are steps too; they need Premium features (see Premium). Build them in the
 Task Studio and read the saved JSON rather than writing them by hand.
+
+### Turning Global overwatch off
+
+In every plan MinionCore also does some things by itself, the **Global
+overwatch**: it fights back, repairs, sells, visits the retainers and so on.
+A plan that does one of them its own way lists it in `globalOverwatchOff`:
+
+```lua
+{ "schema": 2, "id": "MyAddon.queue", "name": "My queue",
+  "globalOverwatchOff": [ "retainers" ],
+  "parts": [ ... ] }
+```
+
+It holds only while that plan runs, also for the plans and tasks its steps
+run. When the plan ends, is stopped or its addon unloads, nothing has to be
+turned on again: the next plan has every entry. There is no global switch.
+Your own mode (`Modes.Register`) needs none: the Global overwatch belongs to
+the Plan mode and does not act while another mode runs.
+
+| ID | Off: while the plan runs, MinionCore does not |
+| --- | --- |
+| `defend` | fight or run from what attacks the character. Steps that wait for a fight to end keep waiting. |
+| `maneuver` | hammer a key in an Active Time Maneuver. |
+| `death` | accept a raise or return home; the plan does not wait for either. |
+| `repair` | repair gear or warn about it. |
+| `bags` | sell items or store materials in the saddlebags when the bags are full or gil is low. |
+| `unlocks` | use unlock items and open coffers. |
+| `food` | buy and eat food. |
+| `materia` | extract materia. |
+| `chocobo` | buy greens and summon the chocobo. |
+| `dutyReady` | go on with other tasks while a duty is queued: the duty step waits and enters itself. A duty queued by hand is not entered. |
+| `leveRunning` | finish a leve no step runs. |
+| `gear` | buy better gear. |
+| `wear` | put on the recommended gear. |
+| `promotion` | get promoted in the Grand Company. |
+| `attune`, `attuneCurrents` | attune aetherytes, or aether currents, on the way. |
+| `retainers` | visit the retainers: gil, listings, prices and ventures, also not to make room in full bags. Market items are still kept from the vendor, so with full bags and nothing else to sell the plan stops: sell or empty the bags in time. |
+
+An unknown ID makes the plan invalid. The plan's own steps always run: a Get
+items step still fetches materials from the retainers, a Retainers step still
+visits them. Players see and change the list on the plan's card in the Task
+Studio, under Global overwatch (an addon's plan: in their copy).
 
 **Tasks** are catalog modules: one part with a header, schema 1, in the
 `QuestModules` group.
@@ -723,7 +765,7 @@ call) or `invalid_reply`; `invoked` tells whether the engine ran. A reply has
 | Surface | `op` | Fields | Reply |
 | --- | --- | --- | --- |
 | `plans` | `list` | `page?` | 16 plans a page: `id`, `name`, `source` (builtIn, file, addon), `problem`, `premium` or `off` (the feature it lacks), `chosen`, `running`. |
-| `plans` | `get` | `id`, `page?` | `name`, `source`, `note`, `chosen`, `runWhile`, `loop`, `repeatUntil`, a built-in plan's `settings`, `switches`, 8 `parts` a page, up to 8 `problems`. |
+| `plans` | `get` | `id`, `page?` | `name`, `source`, `note`, `chosen`, `runWhile`, `loop`, `repeatUntil`, `globalOverwatchOff`, a built-in plan's `settings`, `switches`, 8 `parts` a page, up to 8 `problems`. |
 | `plans` | `steps` | `id`, `part`, `page?` | 16 steps a page (`id`, `action`, `text`, `only`, `done`, `result`, `why`) and `satisfies`. |
 | `plans` | `status` | none | The running plan or the last run: `plan`, `status`, `reason`, `task`, `step`, `waitsForPlayer`, `minutes`, up to 16 `tasks`, 8 `counters`, 8 `notes`. |
 | `plans` | `select`, `start`, `stop` | `id`; `id?`; none | Chooses the plan; start also starts MinionCore (`premium` or `off` with `feature` and `why`). |
@@ -765,7 +807,8 @@ No addon can change them. Developer accounts have every feature on.
 | `quests`, `duties`, `deep-dungeon`, `fates`, `level-up`, `hunting-log`, `leves`, `societies`, `gc-missions`, `get-items`, `retainers`, `workshop`, `ishgard-restoration`, `cosmic-exploration`, `ocean-fishing`, `gold-saucer`, `travel`, `assist`, `party-follow`, `community` |
 
 The list also holds `auto-restart`, which only the launcher reads: its own
-restart of a crashed game and re-attach after a lost connection.
+restart of a crashed game and re-attach after a lost connection, and
+`web-requests`, which the runtime checks for the `Http` API.
 
 What this means for an addon:
 

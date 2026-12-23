@@ -9,6 +9,44 @@ Parameters, returns and failures: the declarations in `../FFXIVMinion.d.lua` and
 
 ## Recipes
 
+### Leave the retainers to your addon while your plan runs
+
+A plan that turns MinionCore's own retainer visits off, and only while it runs; started by the player's button.
+
+Changes game state. Uses `QuestProfiles.Register`, `QuestProfiles.Unregister`, `Routines.CallEngine`.
+
+```lua
+local PLAN = "MyAddon.queue"
+
+function OnLoad()
+    -- globalOverwatchOff: what MinionCore does not do by itself while this plan
+    -- runs. Nothing to restore: the next plan has every entry again. All IDs:
+    -- MinionCore.md, "Turning Global overwatch off".
+    QuestProfiles.Register({
+        id = PLAN,
+        data = [[
+{ "schema": 2, "id": "MyAddon.queue", "name": "My queue",
+  "globalOverwatchOff": [ "retainers" ],
+  "parts": [ { "id": "work", "title": "Work",
+    "steps": [ { "id": "rest", "action": "wait", "seconds": 5 } ] } ] }
+]],
+        icon = Icons.Route, color = "green", group = "My pack",
+    })
+end
+
+-- Call it from your Start queue button only: it starts MinionCore.
+local function StartQueue()
+    local reply, reason = Routines.CallEngine("plans", { op = "start", id = PLAN })
+    if not (reply and reply.ok) then
+        log("The queue did not start: " .. tostring(reply and (reply.why or reply.reason) or reason))
+    end
+end
+
+function OnUnload()
+    QuestProfiles.Unregister(PLAN)
+end
+```
+
 ### List the quest profiles
 
 Every profile with its owner and rights, the first readable profile's size and the revision.

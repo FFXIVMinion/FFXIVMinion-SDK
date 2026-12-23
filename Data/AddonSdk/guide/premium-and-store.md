@@ -32,9 +32,13 @@ Sources: [MinionCore.md](../MinionCore.md) "Premium" and [AGENTS.md](../../../AG
 - Feature IDs: `quests`, `duties`, `deep-dungeon`, `fates`, `level-up`,
   `hunting-log`, `leves`, `societies`, `gc-missions`, `get-items`,
   `retainers`, `workshop`, `ishgard-restoration`, `cosmic-exploration`,
-  `ocean-fishing`, `gold-saucer`, `travel`, `assist`, `party-follow`, `community`, and
-  `auto-restart` (the launcher's own restart after a crash or lost
-  connection; nothing for an addon to check).
+  `ocean-fishing`, `gold-saucer`, `travel`, `assist`, `party-follow`, `community`,
+  `web-requests` (the `Http` API), and `auto-restart` (the launcher's own
+  restart after a crash or lost connection; nothing for an addon to check).
+- `Http.Get`/`Http.Post` reach only Universalis, XIVAPI, Teamcraft and
+  HusbandoMax, and only with `web-requests` on. A local addon may use them on
+  a Premium account; a store addon only when it is marked "Needs Premium".
+  Otherwise they return nil and `NeedsPremium` or `NotAllowed`.
 - Check the state before offering a button that starts a MinionCore plan.
   For "Get Premium" open the store with `Core.OpenWebsite("store")`.
 - The `plans` surface's `start` and `test` answer `premium` or `off` with

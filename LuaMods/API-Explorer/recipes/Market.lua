@@ -5,9 +5,9 @@ ApiExplorerRegistry.AddRecipes("Market", [[
 Market reads and drives the market board (search results, purchases), the retainer market
 (listings and their prices), the price book every character on this PC shares, Universalis
 prices and the sale history. Most tasks start with `Market.GetKnownPrice`, `Market.Search`
-with `Market.FindCheapestListing` and `Market.Purchase`, and `Market.ListItem`. The board
-calls need its window open (`Shop.FindNearestMarketBoard`, then `Target.Interact`); retainer
-listings need the retainer's sell list open at a summoning bell.]], {
+with `Market.FindCheapestListing` and `Market.Purchase`, and `Market.ListItem`. A search
+needs no board nearby; buy at an open board (`Shop.FindNearestMarketBoard`, then
+`Target.Interact`). Retainer listings need the retainer's sell list open at a summoning bell.]], {
     {
         id = "PriceBook",
         title = "Look up a price in the price book",
@@ -82,7 +82,7 @@ local function BuyStep(itemId, need, maxUnitPrice)
     if searched ~= itemId then
         local submitted, status = Market.Search(itemId)
         if not submitted then
-            return false, status -- Unavailable: the board is closed
+            return false, status -- Unavailable: no character is loaded
         end
         searched = itemId
         return nil
@@ -107,6 +107,42 @@ local function BuyStep(itemId, need, maxUnitPrice)
 end]],
     },
     {
+        id = "LivePrice",
+        title = "Check an item's live price anywhere",
+        summary = "Search the board without standing at one, wait for the answer and read the cheapest listing.",
+        uses = { "Market.Search", "Market.FindCheapestListing" },
+        example = [[
+local asked = nil
+
+-- Sends the search once; no market board needs to be near.
+local function AskLivePrice(itemId)
+    local submitted, status = Market.Search(itemId)
+    if not submitted then
+        return false, status -- Unavailable: no character is loaded
+    end
+    asked = { itemId = itemId, at = MonotonicNow() }
+    return true
+end
+
+-- Call from OnUpdate: nil while waiting, then the cheapest unit price, or false.
+local function ReadLivePrice()
+    if not asked then
+        return false
+    end
+    local waited = MonotonicNow() - asked.at
+    if waited < 1500 then
+        return nil -- the last item's listings can still show for a moment
+    end
+    local listing, status = Market.FindCheapestListing(asked.itemId)
+    if not listing and waited < 5000 then
+        return nil -- the answer is not here yet
+    end
+    log(string.format("Live price: item %d, %s", asked.itemId, listing and (listing.UnitPrice .. " gil") or status))
+    asked = nil
+    return listing and listing.UnitPrice or false
+end]],
+    },
+    {
         id = "SearchResults",
         title = "Read the market board results",
         summary = "The listings of the current search page with their sellers and materia, and the player's own retainer listings among them.",
@@ -117,7 +153,7 @@ end]],
         example = [[
 local search = Market.GetItemSearch()
 if not search or not search.ItemId then
-    log("Market search: none (open a market board and search first)")
+    log("Market search: none (search an item first)")
     return
 end
 log(string.format("Market search: %s, %d of %d listings loaded", Items.GetItemName(search.ItemId) or search.ItemId,

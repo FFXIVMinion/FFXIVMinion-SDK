@@ -48,7 +48,7 @@ add("live", "Market.GetRetainerMarketPrice", "GetRetainerMarketPrice", "function
 
 -- Commands --------------------------------------------------------------------
 add("commands", "Market.Search", "Search", "function",
-    "Market.Search(itemId: integer): boolean, string", "Search the open market board for an item.",
+    "Market.Search(itemId: integer): boolean, string", "Search the market board for an item, with or without its window.",
     { row("itemId", "integer", "Item row ID.") },
     { row("submitted", "boolean", "Request sent."), row("status", "string", "Submitted, Unavailable or NativeFault.") }, "Search")
 add("commands", "Market.Purchase", "Purchase", "function",

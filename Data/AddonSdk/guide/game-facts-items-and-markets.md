@@ -77,6 +77,13 @@ Observed: 2026-10-21 to 2026-12-17, game 7.57 to 7.58 (Global). Facts may change
 - Interact with a board with `Target.Interact(board, false)`; with the view
   check the game refused even while facing it. `Shop.FindNearestMarketBoard`
   finds one.
+- `Market.Search` needs no board: away from one it sends the game's search
+  request directly, and the server answered it in a field zone without a
+  board or bell. The listings show in `Market.GetItemSearch` within about
+  5 seconds. Right after a search the last item's listings can still show
+  (with the new `ItemId`): read after about 1.5 seconds and check each
+  listing's `ItemId`. Searches sent back to back can be rejected; keep 2
+  seconds between them.
 - `Market.ListItem` takes at most 99 units per listing, 9999 from a crystal
   container. A larger listing made the server drop the connection; the API
   refuses it as `Rejected`. A quantity below the stack splits the stack:

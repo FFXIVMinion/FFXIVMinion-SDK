@@ -3514,7 +3514,8 @@ function Market.GetLastPurchase() end
 ---@return integer? price Gil; nil for an empty slot or while unavailable.
 function Market.GetRetainerMarketPrice(slot) end
 
----Search the open market board for an item. Unavailable while the window is closed.
+---Search the market board for an item. The market board window need not be open: without it the
+---game's search request goes out directly. The listings arrive later in Market.GetItemSearch.
 ---@param itemId integer
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
@@ -3566,12 +3567,12 @@ function Market.WithdrawListing(marketSlot, quantity, toPlayerBags) end
 ---@field TotalTax integer # Gil.
 
 ---The cheapest general listing of the current results for an item, by unit price (or
----by the gil paid per unit needed with options.need), as a new table. The results are those of the last Market.Search on the open market board.
+---by the gil paid per unit needed with options.need), as a new table. The results are those of the last Market.Search.
 ---API-Lib helper.
 ---@param itemId integer Item row ID.
 ---@param options? Api.Market.ListingOptions
 ---@return Api.Market.ListingSummary? listing
----@return string status Found, NoListing (none fits), Searching (no results yet while the search runs; ask again), Other (the results belong to another item) or NoSearch (the board is closed or nothing was searched).
+---@return string status Found, NoListing (none fits), Searching (no results yet while the search runs; ask again), Other (the results belong to another item) or NoSearch (no results: nothing was searched).
 function Market.FindCheapestListing(itemId, options) end
 
 ---Market prices of one item on one world from Universalis (universalis.app), which

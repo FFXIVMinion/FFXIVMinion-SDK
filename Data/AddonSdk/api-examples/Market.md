@@ -3,9 +3,9 @@
 Market reads and drives the market board (search results, purchases), the retainer market
 (listings and their prices), the price book every character on this PC shares, Universalis
 prices and the sale history. Most tasks start with `Market.GetKnownPrice`, `Market.Search`
-with `Market.FindCheapestListing` and `Market.Purchase`, and `Market.ListItem`. The board
-calls need its window open (`Shop.FindNearestMarketBoard`, then `Target.Interact`); retainer
-listings need the retainer's sell list open at a summoning bell.
+with `Market.FindCheapestListing` and `Market.Purchase`, and `Market.ListItem`. A search
+needs no board nearby; buy at an open board (`Shop.FindNearestMarketBoard`, then
+`Target.Interact`). Retainer listings need the retainer's sell list open at a summoning bell.
 
 Parameters, returns and failures: the declarations in `../FFXIVMinion.d.lua` and
 `../FFXIVMinion.GUI.d.lua`. Risky recipes are functions you call yourself.
@@ -64,7 +64,7 @@ local function BuyStep(itemId, need, maxUnitPrice)
     if searched ~= itemId then
         local submitted, status = Market.Search(itemId)
         if not submitted then
-            return false, status -- Unavailable: the board is closed
+            return false, status -- Unavailable: no character is loaded
         end
         searched = itemId
         return nil
@@ -86,6 +86,44 @@ local function BuyStep(itemId, need, maxUnitPrice)
     searched = nil
     local staged = Market.GetLastPurchase() -- what the game staged, until it confirms
     return submitted, staged and staged.ItemId
+end
+```
+
+### Check an item's live price anywhere
+
+Search the board without standing at one, wait for the answer and read the cheapest listing.
+
+Changes game state. Uses `Market.Search`, `Market.FindCheapestListing`.
+
+```lua
+local asked = nil
+
+-- Sends the search once; no market board needs to be near.
+local function AskLivePrice(itemId)
+    local submitted, status = Market.Search(itemId)
+    if not submitted then
+        return false, status -- Unavailable: no character is loaded
+    end
+    asked = { itemId = itemId, at = MonotonicNow() }
+    return true
+end
+
+-- Call from OnUpdate: nil while waiting, then the cheapest unit price, or false.
+local function ReadLivePrice()
+    if not asked then
+        return false
+    end
+    local waited = MonotonicNow() - asked.at
+    if waited < 1500 then
+        return nil -- the last item's listings can still show for a moment
+    end
+    local listing, status = Market.FindCheapestListing(asked.itemId)
+    if not listing and waited < 5000 then
+        return nil -- the answer is not here yet
+    end
+    log(string.format("Live price: item %d, %s", asked.itemId, listing and (listing.UnitPrice .. " gil") or status))
+    asked = nil
+    return listing and listing.UnitPrice or false
 end
 ```
 
@@ -146,7 +184,7 @@ Read-only. Uses `Market.GetItemSearch`, `Api.MarketItemSearch:GetListing`, `Api.
 ```lua
 local search = Market.GetItemSearch()
 if not search or not search.ItemId then
-    log("Market search: none (open a market board and search first)")
+    log("Market search: none (search an item first)")
     return
 end
 log(string.format("Market search: %s, %d of %d listings loaded", Items.GetItemName(search.ItemId) or search.ItemId,
@@ -205,7 +243,7 @@ end
 - `Market.GetItemSearch()`: See recipe "Buy the cheapest listing at the market board".
 - `Market.GetLastPurchase()`: The listing the game last staged for purchase, as a new table; nil when none is staged. See recipe "Buy the cheapest listing at the market board".
 - `Market.GetRetainerMarketPrice(slot)`: Asking price of one of the player's retainer market slots. See recipe "Check and withdraw retainer listings".
-- `Market.Search(itemId)`: Search the open market board for an item. See recipe "Buy the cheapest listing at the market board".
+- `Market.Search(itemId)`: Search the market board for an item. See recipe "Buy the cheapest listing at the market board".
 - `Market.Purchase(index, listingId)`: Buy a general listing of the current results. See recipe "Buy the cheapest listing at the market board".
 - `Market.WithdrawListing(marketSlot, quantity, toPlayerBags)`: Move a retainer market listing back to the retainer, or to the player bags. See recipe "Check and withdraw retainer listings".
 - `Market.FindCheapestListing(itemId, options)`: The cheapest general listing of the current results for an item, by unit price (or by the gil paid per unit needed with options.need), as a new table. See recipe "Buy the cheapest listing at the market board".

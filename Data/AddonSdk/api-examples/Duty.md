@@ -3,7 +3,7 @@
 Duty reads and drives instanced content: the current duty and its content director (objectives,
 script bytes, map effects), the Duty Finder settings and queue, duty availability per job, and
 the windows around a duty (ready check, votes, commendations, quest battle difficulty). It also
-covers deep dungeons, critical engagements and Occult Crescent support jobs. Most tasks start with
+covers deep dungeons, critical engagements, Occult Crescent support jobs, Eureka and Bozja. Most tasks start with
 `Duty.GetCurrentContentFinderConditionId` (0 outside duties) and `Duty.GetContentDirector()`.
 Window answers are GameGUI actions (API-Lib): they press the button only while that window is open.
 
@@ -237,6 +237,36 @@ local function AnswerReadyCheck(choice)
 end
 ```
 
+### Read Eureka and Bozja progress and use a lost action
+
+Two functions: one tells the elemental experience and magia board, or the mettle and holster; the other uses a lost action the holster holds.
+
+Changes game state. Uses `Api.Duty.Eureka:GetElements`, `Api.Duty.Bozja:GetHolster`, `Api.Duty.Bozja:UseHolsterAction`.
+
+```lua
+local function FieldProgress()
+    local eureka, bozja = Duty.Eureka, Duty.Bozja
+    if eureka.IsActive then
+        local fire, ice, wind, earth, lightning, water = eureka:GetElements()
+        return string.format("Elemental experience %d/%d, board %d %d %d %d %d %d", eureka.CurrentExperience, eureka.NeededExperience,
+            fire, ice, wind, earth, lightning, water)
+    elseif bozja.IsActive then
+        return string.format("Rank %d, %d mettle, %d lost actions", bozja.ResistanceRank, bozja.CurrentMettle, #bozja:GetHolster())
+    end
+    return nil
+end
+
+-- actionId: a MYCTemporaryItem row; slot: duty action slot 0 or 1.
+local function UseLostAction(actionId, slot)
+    for _, held in ipairs(Duty.Bozja:GetHolster() or {}) do
+        if held == actionId then
+            return Duty.Bozja:UseHolsterAction(actionId, slot)
+        end
+    end
+    return false, "not in the holster"
+end
+```
+
 ### Read a deep dungeon floor
 
 Floor, set, cairns and gear levels, carried pomanders, stones, the room map, party rooms, chests and the floor's effects.
@@ -379,6 +409,9 @@ log(string.format("Content: %s (finder %s, content %s, type %s), can leave %s, c
 - `Api.Duty.DeepDungeon:UseStone(slot)`: See recipe "Enter a deep dungeon and use pomanders".
 - `Api.Duty.OccultCrescent:GetSupportJob(supportJob)`: See recipe "Change the Occult Crescent support job".
 - `Api.Duty.OccultCrescent:ChangeSupportJob(supportJob)`: The game checks the job lock and the player state and shows its own errors. See recipe "Change the Occult Crescent support job".
+- `Api.Duty.Eureka:GetElements()`: The magia board's elements. See recipe "Read Eureka and Bozja progress and use a lost action".
+- `Api.Duty.Bozja:GetHolster()`: The lost actions in the holster as a new table, one entry per carried copy. See recipe "Read Eureka and Bozja progress and use a lost action".
+- `Api.Duty.Bozja:UseHolsterAction(actionId, slot)`: Uses a lost action from the holster, as its window does: an action goes into the duty action slot, an item is used at once. See recipe "Read Eureka and Bozja progress and use a lost action".
 - `Api.Duty.DynamicEvents:GetEvent(index)`: One event slot; nothing for an empty slot. See recipe "List critical engagements and support jobs".
 - `Api.Duty.InstanceContent.GetPenaltyRemainingInMinutes(index)`: Penalty 0 or 1. See recipe "Check whether a duty can be entered".
 - `Api.Duty.InstanceContent.IsRouletteIncomplete(contentRouletteId)`: Roulette bonus still available today. See recipe "Check whether a duty can be entered".

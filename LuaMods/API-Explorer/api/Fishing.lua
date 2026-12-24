@@ -140,7 +140,7 @@ for _, spec in ipairs(dataSpecs) do
 end
 add("data", "Fishing.Actions", "Actions", "table",
     "Fishing.Actions: table<string, integer>",
-    "Fisher Action IDs by name for Actions.Use: Cast, Hook, Mooch, MoochII, Quit, Release, Chum, Patience, PatienceII, PowerfulHookset, PrecisionHookset, ThaliaksFavor, Snagging, FishEyes, AmbitiousLure, ModestLure, DoubleHook, TripleHook, SurfaceSlap, IdenticalCast, MakeshiftBait, PrizeCatch, Gig, Fathom, SharkEye, SharkEyeII, VeteranTrade, NaturesBounty, Salvage, TruthOfOceans, VitalSight, BaitedBreath, ElectricCurrent. API-Lib.", nil,
+    "Fisher Action IDs by name for Actions.Use: Cast, Hook, Mooch, MoochII, Quit, Release, Chum, Patience, PatienceII, PowerfulHookset, PrecisionHookset, ThaliaksFavor, Snagging, Collect, FishEyes, AmbitiousLure, ModestLure, DoubleHook, TripleHook, SurfaceSlap, IdenticalCast, MakeshiftBait, PrizeCatch, Gig, Fathom, SharkEye, SharkEyeII, VeteranTrade, NaturesBounty, Salvage, TruthOfOceans, VitalSight, BaitedBreath, ElectricCurrent. API-Lib.", nil,
     { row("actions", "table<string, integer>", "Shared read-only table.") }, "listActions").staticData = true
 
 -- Commands --------------------------------------------------------------------

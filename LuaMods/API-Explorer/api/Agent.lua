@@ -184,6 +184,22 @@ for _, agentName in ipairs(names) do
             action = spec[4] .. "." .. agentName,
         }
     end
+    if agentName == "Map" then
+        children[#children + 1] = {
+            id = "Agent.Map.GetWorldAt", name = "GetWorldAt", kind = "function",
+            signature = "Agent.Map.GetWorldAt(screenX: integer, screenY: integer): integer?, integer?, number?, number?",
+            summary = "The place under a pixel of the open map window. The live value reads the mouse position.",
+            parameters = { row("screenX", "integer", "Client-area pixel, as Event.Input gives it."),
+                row("screenY", "integer", "Client-area pixel.") },
+            returns = {
+                row("territoryId", "integer?", "Territory of the map shown; nil off the map or under another window."),
+                row("mapId", "integer?", "Map row ID."),
+                row("x", "number?", "World X."),
+                row("z", "number?", "World Z."),
+            },
+            liveKey = "Agent.Map.GetWorldAt",
+        }
+    end
     if agentName == "Lobby" then
         children[#children + 1] = {
             id = "Agent.Lobby.GetCharacter", name = "GetCharacter", kind = "function",
@@ -480,6 +496,13 @@ function AgentApiExplorer.Refresh(app, state)
                 app.live[id] = extra ~= nil and (App.Display(value) .. ", " .. App.Display(extra)) or App.Display(value)
                 if name == "Lobby" and spec[1] == "GetDataCenter" then dataCenterValue = value end
             end
+        end
+        if name == "Map" then
+            local mouseX, mouseY = GUI.GetMousePos()
+            local ok, territoryId, mapId, x, z = app:CheckedCall("Agent", "Agent.Map.GetWorldAt", section.GetWorldAt,
+                math.floor(mouseX or 0), math.floor(mouseY or 0))
+            app.live["Agent.Map.GetWorldAt"] = not ok and "Unavailable" or territoryId == nil and "nil"
+                or string.format("territory %d, map %d, x %.2f, z %.2f", territoryId, mapId, x, z)
         end
         if name == "Lobby" and dataCenterValue ~= nil then
             app.live["Agent.Lobby.GetDataCenter"] = App.Display(dataCenterLabel(app, dataCenterValue, selectedWorldId))

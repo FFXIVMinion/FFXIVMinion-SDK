@@ -16,6 +16,7 @@ local group = {
         { id = "work", label = "Work" },
         { id = "leves", label = "Leves" },
         { id = "huntingLog", label = "Hunting Log" },
+        { id = "records", label = "Bills and books" },
         { id = "tracked", label = "Tracked" },
         { id = "societies", label = "Societies" },
         { id = "snipe", label = "Snipe" },
@@ -166,6 +167,26 @@ add("huntingLog", { id = "Quest.GetHuntingLog", name = "GetHuntingLog",
     parameters = { row("index", "integer", "Native log index 0 to 11; the class logs come first, Grand Company logs are 8 to 10.") },
     returns = { row("log", "Api.Quest.HuntingLog", "Rank and kill counts.") },
     action = "listHuntingLogs", sideEffect = "Lists all 12 logs with the kills of their first entry." })
+
+add("records", { id = "Quest.GetHuntBills", name = "GetHuntBills", signature = "Quest.GetHuntBills(): Api.Quest.HuntBill[]?",
+    summary = "Every kind of hunt bill: what the board offers, whether one is carried and its kills. API-Lib.",
+    sideEffect = "Lists the kinds, and the enemies of the carried bills.",
+    returns = { row("bills", "Api.Quest.HuntBill[]?", "TypeId, IsWeekly, QuestId, EventItemId, OfferedOrderId, TakenOrderId, IsTaken and Targets; nil without a character.") },
+    action = "getHuntBills" })
+add("records", { id = "Quest.GetHuntOrder", name = "GetHuntOrder", signature = "Quest.GetHuntOrder(orderId: integer): Api.Quest.HuntTarget[]",
+    summary = "The enemies of one hunt bill, with their zone and area. API-Lib.",
+    parameters = { row("orderId", "integer", "MobHuntOrder row ID, such as a bill's OfferedOrderId.") },
+    returns = { row("targets", "Api.Quest.HuntTarget[]", "Name, Needed, TerritoryId, PlaceName and FateId; empty for an unknown bill.") },
+    action = "getHuntOrder" })
+add("records", { id = "Quest.GetWondrousTails", name = "GetWondrousTails", signature = "Quest.GetWondrousTails(): Api.Quest.WondrousTails?",
+    summary = "The Wondrous Tails journal: its duties, seals, second chance points and end. API-Lib.",
+    returns = { row("journal", "Api.Quest.WondrousTails?", "Nil without the journal.") }, action = "getWondrousTails" })
+add("records", { id = "Quest.GetRelicBook", name = "GetRelicBook", signature = "Quest.GetRelicBook(): Api.Quest.RelicBook?",
+    summary = "The open Trials of the Braves book of a Zodiac weapon with its progress. API-Lib.",
+    returns = { row("book", "Api.Quest.RelicBook?", "Enemies, Dungeons, Fates and Leves; nil without a book.") }, action = "getRelicBook" })
+add("records", { id = "Quest.GetTreasureMap", name = "GetTreasureMap", signature = "Quest.GetTreasureMap(): Api.Quest.TreasureMap?",
+    summary = "The carried deciphered treasure map and where its treasure is buried. API-Lib.",
+    returns = { row("map", "Api.Quest.TreasureMap?", "Nil without one. SpotId 0 also until the map was opened once since login.") }, action = "getTreasureMap" })
 
 add("tracked", { id = "Quest.IterateTrackedQuests", name = "IterateTrackedQuests",
     signature = "for index, questId, sequence, objectiveCount, currentObjective in Quest.IterateTrackedQuests() do ... end",
@@ -480,6 +501,67 @@ local listActions = {
         end
         return result
     end },
+    getHuntBills = { "Quest.GetHuntBills", function(app)
+        local bills = Quest.GetHuntBills()
+        if not bills then
+            return app:ReturnsResult("Quest", "getHuntBills", nil)
+        end
+        local result = App.TableResult({ "typeId", "weekly", "offered", "taken", "carried", "target", "killed", "needed", "place" })
+        for _, bill in ipairs(bills) do
+            App.AddRow(result, bill.TypeId, bill.IsWeekly, bill.OfferedOrderId, bill.TakenOrderId, bill.IsTaken)
+            for _, target in ipairs(bill.Targets) do
+                App.AddRow(result, bill.TypeId, nil, nil, nil, nil, target.Name, target.Killed, target.Needed, target.PlaceName)
+            end
+        end
+        return result
+    end },
+    getHuntOrder = { "Quest.GetHuntOrder", function(_, state)
+        local result = App.TableResult({ "nameId", "name", "needed", "territoryId", "place", "fateId" })
+        result.empty = "No such bill."
+        for _, target in ipairs(Quest.GetHuntOrder(state.number)) do
+            App.AddRow(result, target.BNpcNameId, target.Name, target.Needed, target.TerritoryId, target.PlaceName, target.FateId)
+        end
+        return result
+    end },
+    getWondrousTails = { "Quest.GetWondrousTails", function(app)
+        local journal = Quest.GetWondrousTails()
+        if not journal then
+            return app:ReturnsResult("Quest", "getWondrousTails", nil)
+        end
+        local result = App.TableResult({ "place", "seal", "duty", "state" })
+        local hours = math.floor((journal.ExpiresAt - (World.GetServerTime() or 0)) / 3600)
+        App.AddRow(result, "journal", journal.SealCount .. " seals", journal.SecondChancePoints .. " second chance points",
+            hours >= 0 and ("ends in " .. hours .. " h") or "expired")
+        for index, duty in ipairs(journal.Duties) do
+            App.AddRow(result, index, journal.Seals[index], duty.Name or duty.OrderId, duty.State)
+        end
+        return result
+    end },
+    getRelicBook = { "Quest.GetRelicBook", function(app)
+        local book = Quest.GetRelicBook()
+        if not book then
+            return app:ReturnsResult("Quest", "getRelicBook", nil)
+        end
+        local result = App.TableResult({ "kind", "name", "progress" })
+        for _, enemy in ipairs(book.Enemies) do
+            App.AddRow(result, "Enemy", enemy.Name, enemy.Killed .. "/" .. enemy.Needed)
+        end
+        for _, kind in ipairs({ "Dungeons", "Fates", "Leves" }) do
+            for _, objective in ipairs(book[kind]) do
+                App.AddRow(result, kind, objective.Name, objective.IsComplete)
+            end
+        end
+        return result
+    end },
+    getTreasureMap = { "Quest.GetTreasureMap", function(app)
+        local map = Quest.GetTreasureMap()
+        if not map then
+            return app:ReturnsResult("Quest", "getTreasureMap", nil)
+        end
+        local result = App.TableResult({ "rank", "itemId", "eventItemId", "party", "spot", "territoryId", "x", "y", "z" })
+        App.AddRow(result, map.TreasureHuntRankId, map.ItemId, map.EventItemId, map.MaxPartySize, map.SpotId, map.TerritoryId, map.X, map.Y, map.Z)
+        return result
+    end },
     getSteps = { "Quest.GetSteps", function(app, state)
         local steps = Quest.GetSteps(state.number)
         if not steps then
@@ -567,6 +649,7 @@ group.inputs = {
     alliedSocietyDailies = number("alliedSocietyId", "BeastTribe row ID, 1 to 20"),
     customDeliveryClient = number("clientId", "SatisfactionNpc row ID, 1 to 12"),
     huntingLogEntries = number("logIndex", "0 to 11"),
+    getHuntOrder = number("orderId", "MobHuntOrder row ID"),
     getSteps = number("questId", "Quest row ID or 16-bit ID"),
     getScriptText = number("questId", "Quest row ID or 16-bit ID"),
     getNpcQuests = number("baseId", "ENpcBase row ID"),

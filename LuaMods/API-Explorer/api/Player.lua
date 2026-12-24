@@ -144,17 +144,38 @@ local companion = add("companion", "GetCompanion",
     "Player.GetCompanion(): Api.Player.Companion?",
     "Copied companion snapshot.", nil,
     { row("companion", "Api.Player.Companion?") }, { live = true })
-companion.children = {}
-for _, spec in ipairs(companionFields) do
-    companion.children[#companion.children + 1] = {
-        id = "Player.Companion." .. spec[1], name = spec[1],
-        kind = spec[2] .. " property",
-        signature = "Player.GetCompanion()." .. spec[1] .. ": " .. spec[2] .. "?",
-        summary = spec[3],
-        returns = { row("value", spec[2] .. "?", spec[3]) },
-        liveKey = "player.companion." .. spec[1],
-    }
+
+local freeCompanyFields = {
+    { "Id", "string", "Free Company ID as decimal digits." },
+    { "Name", "string", "Free Company name." },
+    { "MasterName", "string", "Character name of the company master." },
+    { "GrandCompany", "integer", "Allied Grand Company ID." },
+    { "Rank", "integer", "Free Company rank." },
+    { "OnlineMembers", "integer", "Members online; opening the Free Company window refreshes it." },
+    { "TotalMembers", "integer", "Members; opening the Free Company window refreshes it." },
+    { "HasEstate", "boolean", "The company owns an estate." },
+}
+local freeCompany = add("general", "GetFreeCompany",
+    "Player.GetFreeCompany(): Api.FreeCompany?",
+    "Your Free Company as a new table, or nil without one.", nil,
+    { row("company", "Api.FreeCompany?") }, { live = true })
+
+-- The snapshot readers' fields, shown below their function.
+local function addFields(member, idPrefix, livePrefix, fields)
+    member.children = {}
+    for _, spec in ipairs(fields) do
+        member.children[#member.children + 1] = {
+            id = idPrefix .. spec[1], name = spec[1],
+            kind = spec[2] .. " property",
+            signature = member.id .. "()." .. spec[1] .. ": " .. spec[2] .. "?",
+            summary = spec[3],
+            returns = { row("value", spec[2] .. "?", spec[3]) },
+            liveKey = livePrefix .. spec[1],
+        }
+    end
 end
+addFields(companion, "Player.Companion.", "player.companion.", companionFields)
+addFields(freeCompany, "Player.FreeCompany.", "player.freeCompany.", freeCompanyFields)
 
 group.members[#group.members + 1] = {
     tab = "conditions", id = "Player.HasCondition", name = "HasCondition", kind = "function",
@@ -368,12 +389,26 @@ local function readGeneral(app, state, spec)
     app.live[liveKey] = result
 end
 
-local function refreshCompanion(app)
-    local ok, snapshot = app:CheckedCall("Player", "Player.GetCompanion", Player.GetCompanion)
-    app.live["player.GetCompanion"] = ok and companionText(snapshot) or App.FormatResult(snapshot)
-    for _, spec in ipairs(companionFields) do
-        local value = ok and snapshot and snapshot[spec[1]] or nil
-        app.live["player.companion." .. spec[1]] = display(value)
+local function freeCompanyText(company)
+    return company and display(company.Name) .. ", rank " .. display(company.Rank) or "nil"
+end
+
+-- Readers that return one table: its fields, live key prefix and live text.
+local snapshotReaders = {
+    GetCompanion = { fields = companionFields, livePrefix = "player.companion.", text = companionText },
+    GetFreeCompany = { fields = freeCompanyFields, livePrefix = "player.freeCompany.", text = freeCompanyText },
+}
+
+local function refreshSnapshot(app, method)
+    local reader = snapshotReaders[method]
+    local ok, snapshot = app:CheckedCall("Player", "Player." .. method, Player[method])
+    app.live["player." .. method] = ok and reader.text(snapshot) or App.FormatResult(snapshot)
+    for _, spec in ipairs(reader.fields) do
+        local value = nil
+        if ok and snapshot then
+            value = snapshot[spec[1]]
+        end
+        app.live[reader.livePrefix .. spec[1]] = display(value)
     end
 end
 
@@ -499,10 +534,13 @@ function PlayerApiExplorer.Refresh(app, state)
         for _, spec in ipairs(autoReaders[tab]) do
             readGeneral(app, state, spec)
         end
+        if tab == "general" then
+            refreshSnapshot(app, "GetFreeCompany")
+        end
     elseif tab == "gearsets" then
         refreshGearsets(app, state, now)
     elseif tab == "companion" then
-        refreshCompanion(app)
+        refreshSnapshot(app, "GetCompanion")
     end
 end
 
@@ -587,15 +625,15 @@ function PlayerApiExplorer.Execute(app, state, action)
         state.lastResult = ok and app:ReturnsResult("Player", action, value) or App.FormatResult(value)
         return
     end
-    if action == "GetCompanion" then
-        local ok, snapshot = app:CheckedCall("Player", "Player.GetCompanion", Player.GetCompanion)
+    if snapshotReaders[action] then
+        local ok, snapshot = app:CheckedCall("Player", "Player." .. action, Player[action])
         if not ok then
             state.lastResult = App.FormatResult(snapshot)
         elseif not snapshot then
             state.lastResult = app:ReturnsResult("Player", action, nil)
         else
             local result = App.TableResult({ "Field", "Value" })
-            for _, spec in ipairs(companionFields) do
+            for _, spec in ipairs(snapshotReaders[action].fields) do
                 App.AddRow(result, spec[1], snapshot[spec[1]])
             end
             state.lastResult = result

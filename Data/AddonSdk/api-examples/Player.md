@@ -99,9 +99,9 @@ log(string.format("Companion: %.0f s left, rank %s, defender %s, attacker %s, he
 
 ### Summarize the character's progress
 
-Current job level and experience, synced level, item level, highest level, a main attribute, expansion, race and Grand Company.
+Current job level and experience, synced level, item level, highest level, a main attribute, expansion, race, Grand Company and Free Company.
 
-Read-only; needs a character in game. Uses `Player.GetClassJobLevel`, `Player.GetClassJobExp`, `Player.GetClassJobNeededExp`, `Player.GetSyncedLevel`, `Player.GetItemLevel`, `Player.GetHighestClassJobLevel`, `Player.GetAttribute`, `Player.GetMaxExpansion`, `Player.GetMaxExpansionName`, `Player.GetRace`, `Player.GetGrandCompany`, `Player.GetCurrentGrandCompanyName`, `Player.GetGrandCompanyRank`, `Player.GetDesynthesisLevel`.
+Read-only; needs a character in game. Uses `Player.GetClassJobLevel`, `Player.GetClassJobExp`, `Player.GetClassJobNeededExp`, `Player.GetSyncedLevel`, `Player.GetItemLevel`, `Player.GetHighestClassJobLevel`, `Player.GetAttribute`, `Player.GetMaxExpansion`, `Player.GetMaxExpansionName`, `Player.GetRace`, `Player.GetGrandCompany`, `Player.GetCurrentGrandCompanyName`, `Player.GetGrandCompanyRank`, `Player.GetFreeCompany`, `Player.GetDesynthesisLevel`.
 
 ```lua
 local jobId = Entities.GetPlayer().ClassJobId
@@ -114,6 +114,9 @@ local company = Player.GetGrandCompany() -- 0 when not enlisted
 log(string.format("Expansion %s (%s), race %s, %s rank %s", tostring(Player.GetMaxExpansionName()),
     tostring(Player.GetMaxExpansion()), tostring(Player.GetRace()), Player.GetCurrentGrandCompanyName() or "no company",
     company and company > 0 and tostring(Player.GetGrandCompanyRank(company)) or "-"))
+local freeCompany = Player.GetFreeCompany() -- nil without one
+log("Free Company " .. (freeCompany and string.format("%s, rank %d, estate %s",
+    freeCompany.Name, freeCompany.Rank, tostring(freeCompany.HasEstate)) or "none"))
 local CARPENTER = 8 -- ClassJob row 8: desynthesis levels exist for crafters only
 log("Carpenter desynthesis level " .. tostring(Player.GetDesynthesisLevel(CARPENTER)))
 ```
@@ -131,6 +134,7 @@ log("Carpenter desynthesis level " .. tostring(Player.GetDesynthesisLevel(CARPEN
 - `Player.GetHighestClassJobLevel()`: See recipe "Summarize the character's progress".
 - `Player.GetGrandCompanyRank(grandCompanyId)`: See recipe "Summarize the character's progress".
 - `Player.GetGrandCompany()`: See recipe "Summarize the character's progress".
+- `Player.GetFreeCompany()`: Return the character's own Free Company as a new table. See recipe "Summarize the character's progress".
 - `Player.EquipRecommendedGear()`: Starts the game's recommended gear calculation; the equip completes on a later frame. See recipe "Equip the recommended gear".
 - `Player.GetClassJobExp(classJobId)`: Return a ClassJob's experience through the game's own getter; 0 when the job has no experience slot. See recipe "Summarize the character's progress".
 - `Player.GetClassJobNeededExp(classJobId)`: Return the experience a ClassJob needs for its next level. See recipe "Summarize the character's progress".

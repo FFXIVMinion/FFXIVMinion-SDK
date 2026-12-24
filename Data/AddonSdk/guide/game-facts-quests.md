@@ -144,6 +144,28 @@ Observed: 2026-11-03 to 2026-12-09, game 7.57 to 7.58 (Global). Facts may change
 - `Quest.GetAlliedSocietyDailies` computes today's offers from the daily
   seed; the draw matched the game on a live check.
 
+## Hunt bills, Wondrous Tails and achievements
+
+- A hunt bill stays on the board until it is taken: `OfferedOrderId` is the
+  board's, `TakenOrderId` the last taken one. They differ once the board has a
+  new bill, so read kills from `Targets`, which belong to the carried bill.
+- A Wondrous Tails duty is `Done` when it was cleared and its seal is not placed
+  yet; placing it makes it `Sealed`.
+- An expired Wondrous Tails journal stays readable: compare `ExpiresAt` with
+  `World.GetServerTime`.
+- The game knows no achievements after login. Ask with
+  `Unlock.RequestAchievements` once, and wait until
+  `Unlock.IsAchievementComplete` stops answering nil. It keeps the progress of
+  one achievement only, so read them one after another.
+
+## Treasure maps
+
+- Only one deciphered map can be carried. It is a key item; the undeciphered
+  map is a tradeable item.
+- Decipher (general action 19) with a deciphered map carried opens that map.
+- The server tells the treasure's place when the map is deciphered or opened.
+  After a login open it once, then read `Quest.GetTreasureMap`.
+
 ## Scope minigames
 
 - `Quest.Snipe.GetState()` lists targets with a `Kind`. While a kind 4

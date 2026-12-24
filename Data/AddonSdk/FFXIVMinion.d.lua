@@ -2072,6 +2072,20 @@ function Player.GetGrandCompanyRank(grandCompanyId) end
 ---@return integer? grandCompanyId GrandCompany row ID; 0 when not enlisted.
 function Player.GetGrandCompany() end
 
+---@class Api.FreeCompany
+---@field Id string Decimal digits; the ID does not fit a Lua number.
+---@field Name string
+---@field MasterName string Character name of the company master.
+---@field GrandCompany integer GrandCompany row ID the company is allied with.
+---@field Rank integer
+---@field OnlineMembers integer Can be out of date; opening the Free Company window refreshes it.
+---@field TotalMembers integer Can be out of date; opening the Free Company window refreshes it.
+---@field HasEstate boolean True when the company owns an estate.
+
+---Return the character's own Free Company as a new table.
+---@return Api.FreeCompany? company Nil without a Free Company or while it cannot be read.
+function Player.GetFreeCompany() end
+
 ---Starts the game's recommended gear calculation; the equip completes on a later frame.
 ---The equip is skipped when the character or job changes, the character unloads, or the game
 ---has not finished within 5 seconds.
@@ -3783,6 +3797,33 @@ Unlock = {}
 ---@return boolean? complete
 function Unlock.IsChallengeLogComplete(rowId) end
 
+---Whether an achievement is earned. The server sends the list only when asked:
+---nil until then, see Unlock.RequestAchievements.
+---@param achievementId integer Achievement row ID, 1 to 4079.
+---@return boolean? complete
+function Unlock.IsAchievementComplete(achievementId) end
+
+---Asks the server for the list of earned achievements, as opening the game's
+---Achievements window does. Once per login is enough: the game keeps it up to date.
+---@return boolean submitted
+---@return string status Submitted, Pending (asked already), Unavailable or NativeFault.
+function Unlock.RequestAchievements() end
+
+---Progress of an achievement. The game keeps only the last answer, so this is nil
+---unless that was this achievement's: ask with Unlock.RequestAchievementProgress first.
+---@param achievementId integer Achievement row ID, 1 to 4079.
+---@return integer? current
+---@return integer? needed
+function Unlock.GetAchievementProgress(achievementId) end
+
+---Asks the server for the progress of one achievement, as selecting it in the
+---Achievements window does. One request a second; read the answer with
+---Unlock.GetAchievementProgress on a later update.
+---@param achievementId integer Achievement row ID, 1 to 4079.
+---@return boolean submitted
+---@return string status Submitted, Pending (the last one is unanswered or under a second old), Unavailable or NativeFault.
+function Unlock.RequestAchievementProgress(achievementId) end
+
 ---@param bookId integer SecretRecipeBook ID, 0 to 111.
 ---@return boolean? unlocked
 function Unlock.IsSecretRecipeBookUnlocked(bookId) end
@@ -4428,6 +4469,7 @@ function Fishing.GetSpotPositions(fishingSpotId) end
 ---@field Release 300 # Level 22.
 ---@field MoochII 268 # Level 63.
 ---@field Snagging 4100 # Level 36; a toggle (status 761).
+---@field Collect 4101 # Level 50; a toggle (status 805): a catch that can be a collectable is landed as one, after a Yes/No (Fishing.State.ConfirmingCollectable).
 ---@field FishEyes 4105 # Level 57 (status 762).
 ---@field PatienceII 4106 # Level 60.
 ---@field AmbitiousLure 37594 # Level 100.
@@ -6063,6 +6105,7 @@ AgentModuleNames = {}
 ---@class Api.Agent.Map: Api.Agent.Base
 ---@field GetCurrentTerritoryId fun(): integer? # Current map territory ID.
 ---@field GetFlag fun(): integer?, integer?, number?, number? # The player's map flag: territory ID, map ID, world X and world Z (the game converted the map click), or nil without a flag.
+---@field GetWorldAt fun(screenX: integer, screenY: integer): integer?, integer?, number?, number? # The place under a pixel of the open map window, as Event.Input gives them (client area): territory ID, map ID, world X and world Z of the map it shows; pan, zoom and UI scale included, no height. Nil off the map, or with the cursor over another game window or a runtime window. Raises for a non-number.
 
 ---DLL-owned repair snapshot. It contains no game pointer.
 ---@class Api.Agent.RepairState
@@ -7483,6 +7526,14 @@ function GameGUI.SelectCustomDelivery(row, index) end
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.CloseCustomDelivery(index) end
 
+---Presses Accept in the reward window of a Custom Delivery client's new rank
+---(SatisfactionSupplyResult), which follows the client's scene after the delivery that
+---filled the satisfaction. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.AcceptCustomDeliveryRank(index) end
+
 ---Presses Confirm in the Grand Company promotion window (GrandCompanyRankUp). The
 ---Personnel Officer's second menu option shows a Talk line, then this window; the officer
 ---says one more line after it. A GameGUI action. API-Lib helper.
@@ -8142,6 +8193,8 @@ ReadyCheckStatusNames = {}
 ---@field DynamicEvents Api.Duty.DynamicEvents
 ---@field DeepDungeon Api.Duty.DeepDungeon
 ---@field OccultCrescent Api.Duty.OccultCrescent
+---@field Eureka Api.Duty.Eureka
+---@field Bozja Api.Duty.Bozja
 ---@field InstanceContent Api.Duty.InstanceContent
 
 ---@type Api.Duty
@@ -8436,6 +8489,44 @@ function ApiDutyOccultCrescent:GetSupportJob(supportJob) end
 ---@return boolean submitted
 ---@return string status Submitted (the game accepted it), Unavailable or NativeFault.
 function ApiDutyOccultCrescent:ChangeSupportJob(supportJob) end
+
+---EurekaState. Values are nil outside Eureka.
+---@class Api.Duty.Eureka
+---@field IsActive boolean # True while the player is in this content; every other value is nil otherwise.
+---@field CurrentExperience integer? # Elemental experience.
+---@field NeededExperience integer? # For the next elemental level.
+---@field MagiaAetherCharge integer?
+---@field MagiaAether integer?
+---@field Magicite integer?
+local ApiDutyEureka = {}
+
+---The magia board's elements. Returns nothing outside Eureka.
+---@return integer? fire
+---@return integer? ice
+---@return integer? wind
+---@return integer? earth
+---@return integer? lightning
+---@return integer? water
+function ApiDutyEureka:GetElements() end
+
+---BozjaState, on the Bozjan Southern Front and in Zadnor. Values are nil elsewhere.
+---@class Api.Duty.Bozja
+---@field IsActive boolean # True once the content's data arrived; every other value is nil otherwise.
+---@field CurrentMettle integer?
+---@field ResistanceRank integer?
+local ApiDutyBozja = {}
+
+---The lost actions in the holster as a new table, one entry per carried copy.
+---@return integer[]? actionIds MYCTemporaryItem row IDs; nil outside.
+function ApiDutyBozja:GetHolster() end
+
+---Uses a lost action from the holster, as its window does: an action goes into
+---the duty action slot, an item is used at once.
+---@param actionId integer MYCTemporaryItem row ID, 0 to 255.
+---@param slot integer Duty action slot, 0 or 1; no effect for an item.
+---@return boolean submitted
+---@return string status Submitted, Unavailable (the holster does not hold it) or NativeFault.
+function ApiDutyBozja:UseHolsterAction(actionId, slot) end
 
 ---DynamicEventContainer of the current content: critical engagements in Bozja,
 ---Delubrum Reginae and Occult Crescent. Values are nil where the content has none.
@@ -9476,6 +9567,102 @@ function Quest.GetHuntingLogRowId(logIndex, rank, entry) end
 ---@param entry integer Entry of the rank, 1 to 10 in this build.
 ---@return Api.Quest.HuntingLogEntry? entry
 function Quest.GetHuntingLogEntry(logIndex, entry) end
+
+---An enemy a hunt bill asks for.
+---@class Api.Quest.HuntTarget
+---@field MobHuntTargetId integer
+---@field BNpcNameId integer # BNpcName row ID.
+---@field Name string?
+---@field Needed integer
+---@field Killed integer # 0 in Quest.GetHuntOrder.
+---@field TerritoryId integer? # TerritoryType row ID of the target's map.
+---@field PlaceName string? # The area of that zone.
+---@field FateId integer? # The FATE it appears in.
+
+---Return the enemies of one hunt bill. API-Lib helper.
+---@param orderId integer MobHuntOrder row ID, such as Api.Quest.HuntBill.TakenOrderId.
+---@return Api.Quest.HuntTarget[] targets Empty for an unknown bill.
+function Quest.GetHuntOrder(orderId) end
+
+---One kind of hunt bill, a MobHuntOrderType row.
+---@class Api.Quest.HuntBill
+---@field TypeId integer # MobHuntOrderType row ID, from 0.
+---@field IsWeekly boolean # An elite mark for the week; else a daily bill.
+---@field QuestId integer? # The quest that opens it; nil for none.
+---@field EventItemId integer # The bill, a key item (EventItem row ID).
+---@field OfferedOrderId integer? # MobHuntOrder row the hunt board offers.
+---@field TakenOrderId integer? # MobHuntOrder row of the last taken bill.
+---@field IsTaken boolean # The bill is carried.
+---@field Targets Api.Quest.HuntTarget[] # Of the carried bill, with its kills; empty without one.
+
+---Return every kind of hunt bill with what the board offers and the kills of
+---the carried bill. Returns fresh tables; nil without a character. API-Lib helper.
+---@return Api.Quest.HuntBill[]? bills
+function Quest.GetHuntBills() end
+
+---A duty of the Wondrous Tails journal.
+---@class Api.Quest.WondrousTailsDuty
+---@field OrderId integer # WeeklyBingoOrderData row ID.
+---@field Name string? # The duty, or the group of duties.
+---@field State string # Open, Done (its seal can be placed) or Sealed.
+
+---The Wondrous Tails journal.
+---@class Api.Quest.WondrousTails
+---@field ExpiresAt integer # Unix seconds.
+---@field SecondChancePoints integer
+---@field SealCount integer # Placed seals, 0 to 9.
+---@field Seals boolean[] # The 16 places, row by row.
+---@field Duties Api.Quest.WondrousTailsDuty[] # 16.
+---@field RewardIds integer[] # WeeklyBingoRewardData row IDs.
+
+---Return the carried Wondrous Tails journal. Returns a fresh table; nil without one. API-Lib helper.
+---@return Api.Quest.WondrousTails? journal
+function Quest.GetWondrousTails() end
+
+---An enemy of the relic book.
+---@class Api.Quest.RelicBookEnemy
+---@field MonsterNoteTargetId integer
+---@field BNpcNameId integer # BNpcName row ID.
+---@field Name string?
+---@field Needed integer
+---@field Killed integer
+
+---A dungeon, FATE or leve of the relic book.
+---@class Api.Quest.RelicBookObjective
+---@field Id integer # MonsterNoteTarget row ID of the dungeon's boss, Fate or Leve row ID.
+---@field Name string? # The boss, FATE or leve.
+---@field IsComplete boolean
+
+---The open Trials of the Braves book of a Zodiac weapon.
+---@class Api.Quest.RelicBook
+---@field RelicNoteId integer # RelicNote row ID.
+---@field RelicId integer # Relic row ID, the weapon.
+---@field Enemies Api.Quest.RelicBookEnemy[]
+---@field Dungeons Api.Quest.RelicBookObjective[]
+---@field Fates Api.Quest.RelicBookObjective[]
+---@field Leves Api.Quest.RelicBookObjective[]
+
+---Return the open relic book with its progress. Returns a fresh table; nil without one. API-Lib helper.
+---@return Api.Quest.RelicBook? book
+function Quest.GetRelicBook() end
+
+---The carried deciphered treasure map.
+---@class Api.Quest.TreasureMap
+---@field TreasureHuntRankId integer # TreasureHuntRank row ID, the kind of map.
+---@field ItemId integer # The undeciphered map (Item row ID).
+---@field EventItemId integer # The deciphered map, a key item (EventItem row ID).
+---@field MaxPartySize integer # 1 for a solo map, 8 for a party map.
+---@field SpotId integer # TreasureSpot subrow. The server tells it when the map is deciphered or opened; until then it is 0, which is also a real spot.
+---@field TerritoryId integer? # TerritoryType row ID of the spot.
+---@field X number? # Where the treasure is buried.
+---@field Y number?
+---@field Z number?
+
+---Return the carried deciphered treasure map and where its treasure is
+---buried. Open the map once after login (Decipher, general action 19) before
+---trusting SpotId 0. Returns a fresh table; nil without one. API-Lib helper.
+---@return Api.Quest.TreasureMap? map
+function Quest.GetTreasureMap() end
 
 ---One objective location.
 ---@param index integer Tracked quest.

@@ -234,6 +234,27 @@ if Lobby.IsLoggedIntoZone() ~= 1 then -- character selection: what the player pi
 end
 ```
 
+### Read the place clicked on the map
+
+Logs the zone and world position of a right click on the open map window.
+
+Changes game state. Uses `Api.Agent.Map.GetWorldAt`.
+
+```lua
+local function onMouseUp(button, x, y)
+    if button ~= Input.MouseButton.Right then
+        return
+    end
+    local territoryId, mapId, worldX, worldZ = Agent.Map.GetWorldAt(x, y)
+    if not territoryId then
+        return -- not on the map window
+    end
+    -- The map has no height: find the floor on the navigation mesh before walking there.
+    log(string.format("Map click: territory %d map %d at %.1f, %.1f", territoryId, mapId, worldX, worldZ))
+end
+Event.On(Event.Input.MouseButtonUp, onMouseUp)
+```
+
 ### Read the repair list
 
 The repair window's state and the gear it lists; closed outside the repair window.
@@ -341,6 +362,7 @@ end
 - `Api.Agent.Lobby.CloseWorldSelect(index)`: Close the world list. See recipe "Log in from the title screen".
 - `Api.Agent.Map.GetCurrentTerritoryId()`: Current map territory ID. See recipe "Check an agent and the map flag".
 - `Api.Agent.Map.GetFlag()`: The player's map flag: territory ID, map ID, world X and world Z (the game converted the map click), or nil without a flag. See recipe "Check an agent and the map flag".
+- `Api.Agent.Map.GetWorldAt(screenX, screenY)`: The place under a pixel of the open map window, as Event.Input gives them (client area): territory ID, map ID, world X and world Z of the map it shows; pan, zoom and UI scale included, no height. See recipe "Read the place clicked on the map".
 - `Api.Agent.Repair.GetState()`: Current repair state, or nil. See recipe "Read the repair list".
 - `Api.Agent.Repair.GetItem(row)`: Item at displayed row 1 to 140; nil if unavailable. See recipe "Read the repair list".
 - `Api.Agent.Dawn.GetContents()`: See recipe "Read Duty Support duties and members".

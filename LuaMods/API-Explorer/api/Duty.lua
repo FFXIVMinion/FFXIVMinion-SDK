@@ -1,4 +1,4 @@
--- Duty Finder, current content, directors, Deep Dungeons and Occult Crescent.
+-- Duty Finder, current content, directors, Deep Dungeons and field operations.
 -- One lexical scope per file, so the merged package stays under LuaJIT's local limit.
 do
 DutyApiExplorer = {}
@@ -17,6 +17,8 @@ local group = {
         { id = "directors", label = "Directors" },
         { id = "deepDungeon", label = "Deep Dungeon" },
         { id = "occult", label = "Occult Crescent" },
+        { id = "eureka", label = "Eureka" },
+        { id = "bozja", label = "Bozja" },
         { id = "dynamicEvents", label = "Critical Engagements" },
         { id = "events", label = "Events" },
     },
@@ -401,6 +403,30 @@ addFunction({ id = "Duty.OccultCrescent.ChangeSupportJob", name = "ChangeSupport
     signature = "OccultCrescent:ChangeSupportJob(supportJob: integer): boolean, string", summary = "Change the support job.",
     parameters = { row("supportJob", "integer", "MKDSupportJob row ID, 0 to 23.") }, returns = submittedReturns, action = "changeSupportJob" }, occult)
 
+-- Eureka and Bozja --------------------------------------------------------
+local eureka = addObject("eureka", "Duty.Eureka", "Duty.Eureka: Api.Duty.Eureka", "Eureka state.", {
+    { "IsActive", "boolean", "You are in Eureka." },
+    { "CurrentExperience", "integer?", "Elemental experience." }, { "NeededExperience", "integer?", "For the next elemental level." },
+    { "MagiaAetherCharge", "integer?", "" }, { "MagiaAether", "integer?", "" }, { "Magicite", "integer?", "" },
+})
+addFunction({ id = "Duty.Eureka.GetElements", name = "GetElements",
+    signature = "Eureka:GetElements(): integer?, integer?, integer?, integer?, integer?, integer?", summary = "The magia board's elements.",
+    returns = { row("fire", "integer?", ""), row("ice", "integer?", ""), row("wind", "integer?", ""),
+        row("earth", "integer?", ""), row("lightning", "integer?", ""), row("water", "integer?", "") },
+    action = "eurekaElements" }, eureka)
+local bozja = addObject("bozja", "Duty.Bozja", "Duty.Bozja: Api.Duty.Bozja", "Bozjan Southern Front and Zadnor state.", {
+    { "IsActive", "boolean", "The content's data arrived." },
+    { "CurrentMettle", "integer?", "" }, { "ResistanceRank", "integer?", "" },
+})
+addFunction({ id = "Duty.Bozja.GetHolster", name = "GetHolster",
+    signature = "Bozja:GetHolster(): integer[]?", summary = "The lost actions in the holster.",
+    returns = { row("actionIds", "integer[]?", "MYCTemporaryItem row IDs, one per copy.") }, action = "bozjaHolster" }, bozja)
+addFunction({ id = "Duty.Bozja.UseHolsterAction", name = "UseHolsterAction",
+    signature = "Bozja:UseHolsterAction(actionId: integer, slot: integer): boolean, string",
+    summary = "Put a lost action into a duty action slot, or use a lost item.",
+    parameters = { row("actionId", "integer", "MYCTemporaryItem row ID."), row("slot", "integer", "Duty action slot, 0 or 1. The Explorer uses 0.") },
+    returns = submittedReturns, action = "useHolsterAction" }, bozja)
+
 local dynamicEventFields = {
     { "IsActive", "boolean", "The current content has critical engagements." },
     { "CurrentEventId", "integer?", "DynamicEvent row ID you take part in." },
@@ -596,6 +622,8 @@ function DutyApiExplorer.Refresh(app, state)
     status.directors = not inDuty and "no content director" or nil
     status.deepDungeon = not Duty.DeepDungeon.IsActive and "not in a deep dungeon" or nil
     status.occult = not Duty.OccultCrescent.IsActive and "not in Occult Crescent" or nil
+    status.eureka = not (Duty.Eureka and Duty.Eureka.IsActive) and "not in Eureka" or nil
+    status.bozja = not (Duty.Bozja and Duty.Bozja.IsActive) and "not in Bozja" or nil
     status.dynamicEvents = not Duty.DynamicEvents.IsActive and "none in this content" or nil
 
     local tab = app.selectedTabId
@@ -613,6 +641,10 @@ function DutyApiExplorer.Refresh(app, state)
         app.live["Duty.GetDeepDungeonSaves"] = savesOk and (saves and (tostring(#saves) .. " slots") or "Window closed") or "Unavailable"
     elseif tab == "occult" then
         refreshObject(app, "Duty.OccultCrescent", Duty.OccultCrescent)
+    elseif tab == "eureka" then
+        refreshObject(app, "Duty.Eureka", Duty.Eureka)
+    elseif tab == "bozja" then
+        refreshObject(app, "Duty.Bozja", Duty.Bozja)
     elseif tab == "dynamicEvents" then
         refreshObject(app, "Duty.DynamicEvents", Duty.DynamicEvents)
     end
@@ -811,6 +843,21 @@ function DutyApiExplorer.Execute(app, state, action)
         end)
     elseif action == "changeSupportJob" then
         returns("Duty.OccultCrescent.ChangeSupportJob", occult.ChangeSupportJob, occult, state.number)
+    elseif action == "eurekaElements" then
+        local ok, fire, ice, wind, earth, lightning, water = app:CheckedCall("Duty", "Duty.Eureka.GetElements", Duty.Eureka.GetElements, Duty.Eureka)
+        state.lastResult = ok and app:ReturnsResult("Duty", action, fire, ice, wind, earth, lightning, water) or App.FormatResult(fire)
+    elseif action == "bozjaHolster" then
+        list("Duty.Bozja.GetHolster", function()
+            local result = App.TableResult({ "actionId", "name" })
+            for _, id in ipairs(Duty.Bozja:GetHolster() or {}) do
+                local item = GameData.GetCachedRow("MYCTemporaryItem", id)
+                local action = item and item.Action and GameData.GetCachedRow("Action", item.Action)
+                App.AddRow(result, id, action and action.Name or "")
+            end
+            return result
+        end)
+    elseif action == "useHolsterAction" then
+        returns("Duty.Bozja.UseHolsterAction", Duty.Bozja.UseHolsterAction, Duty.Bozja, state.number, 0)
     elseif action == "dynamicEvents" then
         local dynamicEvents = Duty.DynamicEvents
         list("Duty.DynamicEvents.GetEvent", function()
@@ -843,6 +890,7 @@ group.inputs = {
     usePomander = number("slot", "0 to 15"),
     useStone = number("slot", "0 to 2"),
     changeSupportJob = number("supportJob", "MKDSupportJob row ID, 0 to 23"),
+    useHolsterAction = number("actionId", "MYCTemporaryItem row ID"),
     availability = number("contentFinderConditionId", "ContentFinderCondition row ID, such as 4 for Sastasha"),
     queueDuties = { { key = "idsText", label = "IDs", type = "text", hint = "4, 5", tooltip = "One to five ContentFinderCondition row IDs" } },
 }

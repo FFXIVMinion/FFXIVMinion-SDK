@@ -3,7 +3,8 @@
 Unlock answers the character's unlock and completion checks the game keeps as bits: challenge
 log, recipe books, orchestrion rolls, sightseeing log, glasses, Triple Triad cards, bardings,
 folklore tomes, aether currents, the spearfishing log, unlock links and quests, and the game's
-own unlock conditions (`Unlock.CheckCondition` with an `UnlockConditionType`). Checks return nil
+own unlock conditions (`Unlock.CheckCondition` with an `UnlockConditionType`). Achievements come
+from the server and only when asked (`Unlock.RequestAchievements`). Checks return nil
 while no character is loaded and raise for an ID outside the game's storage. Quests themselves are
 in Quest, items in Inventory.IsItemObtained.
 
@@ -36,9 +37,41 @@ log(string.format("Sightseeing bit 0 %s; Adventure row 2162688 at %s in %s weath
     tostring(Unlock.GetAdventureWeatherName(2162688)), tostring(Unlock.IsLinkOrQuestComplete(1))))
 ```
 
+### Read an achievement and its progress
+
+A function to call every update: it asks the server for the list and one achievement's progress, and returns them once they arrived.
+
+Changes game state. Uses `Unlock.IsAchievementComplete`, `Unlock.RequestAchievements`, `Unlock.GetAchievementProgress`, `Unlock.RequestAchievementProgress`.
+
+```lua
+-- achievementId: an Achievement row. Returns nil until the server answered, then
+-- true, or false with the current and the needed number.
+local function ReadAchievement(achievementId)
+    local complete = Unlock.IsAchievementComplete(achievementId)
+    if complete == nil then
+        Unlock.RequestAchievements() -- Pending while the answer is on its way
+        return nil
+    end
+    if complete then
+        return true
+    end
+    -- The game keeps one answer only: read one achievement at a time.
+    local current, needed = Unlock.GetAchievementProgress(achievementId)
+    if not current then
+        Unlock.RequestAchievementProgress(achievementId)
+        return nil
+    end
+    return false, current, needed
+end
+```
+
 ## Shown in recipes
 
 - `Unlock.IsChallengeLogComplete(rowId)`: ContentsNote completion bit. See recipe "Check collection and log unlocks".
+- `Unlock.IsAchievementComplete(achievementId)`: Whether an achievement is earned. See recipe "Read an achievement and its progress".
+- `Unlock.RequestAchievements()`: Asks the server for the list of earned achievements, as opening the game's Achievements window does. See recipe "Read an achievement and its progress".
+- `Unlock.GetAchievementProgress(achievementId)`: Progress of an achievement. See recipe "Read an achievement and its progress".
+- `Unlock.RequestAchievementProgress(achievementId)`: Asks the server for the progress of one achievement, as selecting it in the Achievements window does. See recipe "Read an achievement and its progress".
 - `Unlock.IsSecretRecipeBookUnlocked(bookId)`: See recipe "Check collection and log unlocks".
 - `Unlock.IsOrchestrionRollUnlocked(rollId)`: See recipe "Check collection and log unlocks".
 - `Unlock.IsAdventureComplete(bitIndex)`: Checks a zero-based Adventure completion bit, 0 to 343. See recipe "Check collection and log unlocks".

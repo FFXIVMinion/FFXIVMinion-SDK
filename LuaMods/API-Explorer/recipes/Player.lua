@@ -31,11 +31,11 @@ log(string.format("Player: %s; lock %s; mounted %s, in combat %s, carrying %s",
     {
         id = "Progress",
         title = "Summarize the character's progress",
-        summary = "Current job level and experience, synced level, item level, highest level, a main attribute, expansion, race and Grand Company.",
+        summary = "Current job level and experience, synced level, item level, highest level, a main attribute, expansion, race, Grand Company and Free Company.",
         uses = { "Player.GetClassJobLevel", "Player.GetClassJobExp", "Player.GetClassJobNeededExp", "Player.GetSyncedLevel",
             "Player.GetItemLevel", "Player.GetHighestClassJobLevel", "Player.GetAttribute", "Player.GetMaxExpansion",
             "Player.GetMaxExpansionName", "Player.GetRace", "Player.GetGrandCompany", "Player.GetCurrentGrandCompanyName",
-            "Player.GetGrandCompanyRank", "Player.GetDesynthesisLevel" },
+            "Player.GetGrandCompanyRank", "Player.GetFreeCompany", "Player.GetDesynthesisLevel" },
         safe = true,
         needs = "character",
         expect = "^Level %d+ ",
@@ -50,6 +50,9 @@ local company = Player.GetGrandCompany() -- 0 when not enlisted
 log(string.format("Expansion %s (%s), race %s, %s rank %s", tostring(Player.GetMaxExpansionName()),
     tostring(Player.GetMaxExpansion()), tostring(Player.GetRace()), Player.GetCurrentGrandCompanyName() or "no company",
     company and company > 0 and tostring(Player.GetGrandCompanyRank(company)) or "-"))
+local freeCompany = Player.GetFreeCompany() -- nil without one
+log("Free Company " .. (freeCompany and string.format("%s, rank %d, estate %s",
+    freeCompany.Name, freeCompany.Rank, tostring(freeCompany.HasEstate)) or "none"))
 local CARPENTER = 8 -- ClassJob row 8: desynthesis levels exist for crafters only
 log("Carpenter desynthesis level " .. tostring(Player.GetDesynthesisLevel(CARPENTER)))]],
     },

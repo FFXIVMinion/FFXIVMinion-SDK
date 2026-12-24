@@ -6,7 +6,7 @@ ApiExplorerRegistry.AddRecipes("Duty", [[
 Duty reads and drives instanced content: the current duty and its content director (objectives,
 script bytes, map effects), the Duty Finder settings and queue, duty availability per job, and
 the windows around a duty (ready check, votes, commendations, quest battle difficulty). It also
-covers deep dungeons, critical engagements and Occult Crescent support jobs. Most tasks start with
+covers deep dungeons, critical engagements, Occult Crescent support jobs, Eureka and Bozja. Most tasks start with
 `Duty.GetCurrentContentFinderConditionId` (0 outside duties) and `Duty.GetContentDirector()`.
 Window answers are GameGUI actions (API-Lib): they press the button only while that window is open.]], {
     {
@@ -350,6 +350,34 @@ if crescent.IsActive then
     local level, experience = crescent:GetSupportJob(crescent.CurrentSupportJob)
     log(string.format("Support job %d level %s (%s exp), knowledge %d/%d", crescent.CurrentSupportJob, tostring(level),
         tostring(experience), crescent.CurrentKnowledge, crescent.NeededKnowledge))
+end]],
+    },
+    {
+        id = "EurekaAndBozja",
+        title = "Read Eureka and Bozja progress and use a lost action",
+        summary = "Two functions: one tells the elemental experience and magia board, or the mettle and holster; the other uses a lost action the holster holds.",
+        uses = { "Api.Duty.Eureka:GetElements", "Api.Duty.Bozja:GetHolster", "Api.Duty.Bozja:UseHolsterAction" },
+        example = [[
+local function FieldProgress()
+    local eureka, bozja = Duty.Eureka, Duty.Bozja
+    if eureka.IsActive then
+        local fire, ice, wind, earth, lightning, water = eureka:GetElements()
+        return string.format("Elemental experience %d/%d, board %d %d %d %d %d %d", eureka.CurrentExperience, eureka.NeededExperience,
+            fire, ice, wind, earth, lightning, water)
+    elseif bozja.IsActive then
+        return string.format("Rank %d, %d mettle, %d lost actions", bozja.ResistanceRank, bozja.CurrentMettle, #bozja:GetHolster())
+    end
+    return nil
+end
+
+-- actionId: a MYCTemporaryItem row; slot: duty action slot 0 or 1.
+local function UseLostAction(actionId, slot)
+    for _, held in ipairs(Duty.Bozja:GetHolster() or {}) do
+        if held == actionId then
+            return Duty.Bozja:UseHolsterAction(actionId, slot)
+        end
+    end
+    return false, "not in the holster"
 end]],
     },
     {

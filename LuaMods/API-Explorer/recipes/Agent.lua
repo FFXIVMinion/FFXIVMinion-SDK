@@ -128,6 +128,25 @@ log(string.format("Map agent: exists %s, active %s, ready %s, can open %s, monit
     flagTerritory and string.format("territory %d map %d at %.1f, %.1f", flagTerritory, flagMap, flagX, flagZ) or "none"))]],
     },
     {
+        id = "MapClick",
+        title = "Read the place clicked on the map",
+        summary = "Logs the zone and world position of a right click on the open map window.",
+        uses = { "Agent.Map.GetWorldAt" },
+        example = [[
+local function onMouseUp(button, x, y)
+    if button ~= Input.MouseButton.Right then
+        return
+    end
+    local territoryId, mapId, worldX, worldZ = Agent.Map.GetWorldAt(x, y)
+    if not territoryId then
+        return -- not on the map window
+    end
+    -- The map has no height: find the floor on the navigation mesh before walking there.
+    log(string.format("Map click: territory %d map %d at %.1f, %.1f", territoryId, mapId, worldX, worldZ))
+end
+Event.On(Event.Input.MouseButtonUp, onMouseUp)]],
+    },
+    {
         id = "ShowWindow",
         title = "Open and close an agent's window",
         summary = "Functions that open the Duty Support window and close it again.",

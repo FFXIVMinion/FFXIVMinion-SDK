@@ -6,7 +6,8 @@ ApiExplorerRegistry.AddRecipes("Unlock", [[
 Unlock answers the character's unlock and completion checks the game keeps as bits: challenge
 log, recipe books, orchestrion rolls, sightseeing log, glasses, Triple Triad cards, bardings,
 folklore tomes, aether currents, the spearfishing log, unlock links and quests, and the game's
-own unlock conditions (`Unlock.CheckCondition` with an `UnlockConditionType`). Checks return nil
+own unlock conditions (`Unlock.CheckCondition` with an `UnlockConditionType`). Achievements come
+from the server and only when asked (`Unlock.RequestAchievements`). Checks return nil
 while no character is loaded and raise for an ID outside the game's storage. Quests themselves are
 in Quest, items in Inventory.IsItemObtained.]], {
     {
@@ -38,6 +39,33 @@ log(string.format("Folklore 0: miner %s botanist %s fisher %s; aether zone 1 %s,
 log(string.format("Sightseeing bit 0 %s; Adventure row 2162688 at %s in %s weather; unlock link 1 %s",
     tostring(Unlock.IsAdventureComplete(0)), tostring(Unlock.GetAdventurePlaceName(2162688)),
     tostring(Unlock.GetAdventureWeatherName(2162688)), tostring(Unlock.IsLinkOrQuestComplete(1))))]],
+    },
+    {
+        id = "Achievements",
+        title = "Read an achievement and its progress",
+        summary = "A function to call every update: it asks the server for the list and one achievement's progress, and returns them once they arrived.",
+        uses = { "Unlock.IsAchievementComplete", "Unlock.RequestAchievements",
+            "Unlock.GetAchievementProgress", "Unlock.RequestAchievementProgress" },
+        example = [[
+-- achievementId: an Achievement row. Returns nil until the server answered, then
+-- true, or false with the current and the needed number.
+local function ReadAchievement(achievementId)
+    local complete = Unlock.IsAchievementComplete(achievementId)
+    if complete == nil then
+        Unlock.RequestAchievements() -- Pending while the answer is on its way
+        return nil
+    end
+    if complete then
+        return true
+    end
+    -- The game keeps one answer only: read one achievement at a time.
+    local current, needed = Unlock.GetAchievementProgress(achievementId)
+    if not current then
+        Unlock.RequestAchievementProgress(achievementId)
+        return nil
+    end
+    return false, current, needed
+end]],
     },
 })
 

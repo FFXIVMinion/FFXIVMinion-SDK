@@ -15,6 +15,7 @@ local group = {
     tabs = {
         { id = "checks", label = "Checks" },
         { id = "conditions", label = "Conditions" },
+        { id = "achievements", label = "Achievements" },
         { id = "gathering", label = "Gathering" },
         { id = "data", label = "Data" },
     },
@@ -98,6 +99,30 @@ add("gathering", "Unlock.IsSpearfishingNotebookUnlocked", "IsSpearfishingNoteboo
     "Unlock.IsSpearfishingNotebookUnlocked(notebookId: integer): boolean?",
     "Spearfishing log area bit.", { row("notebookId", "integer", "SpearfishingNotebook row ID; outside the array raises.") },
     "boolean?", 4294967295, 1)
+
+-- Achievements: the list and the progress of one, each sent by the server when asked.
+local MAX_ACHIEVEMENT = 4079
+local achievementId = { row("achievementId", "integer", "Achievement row ID, 1 to " .. MAX_ACHIEVEMENT .. ".") }
+local requestReturns = { row("submitted", "boolean", "Whether it was sent."),
+    row("status", "string", "Submitted, Pending, Unavailable or NativeFault.") }
+add("achievements", "Unlock.IsAchievementComplete", "IsAchievementComplete",
+    "Unlock.IsAchievementComplete(achievementId: integer): boolean?",
+    "Whether an achievement is earned; nil until RequestAchievements was answered.", achievementId, "boolean?", MAX_ACHIEVEMENT, 1, "Achievement")
+add("achievements", "Unlock.GetAchievementProgress", "GetAchievementProgress",
+    "Unlock.GetAchievementProgress(achievementId: integer): integer?, integer?",
+    "Progress of the achievement asked for last.", achievementId, "integer?", MAX_ACHIEVEMENT, 1, "Achievement")
+group.members[#group.members].returns = { row("current", "integer?", "Nil unless the last answer was this achievement's."), row("needed", "integer?", "") }
+add("achievements", "Unlock.RequestAchievementProgress", "RequestAchievementProgress",
+    "Unlock.RequestAchievementProgress(achievementId: integer): boolean, string",
+    "Asks the server for one achievement's progress; one request a second.", achievementId, "boolean", MAX_ACHIEVEMENT, 1, "Achievement")
+group.members[#group.members].returns = requestReturns
+group.members[#group.members].command = true
+group.members[#group.members + 1] = {
+    tab = "achievements", id = "Unlock.RequestAchievements", name = "RequestAchievements", kind = "function",
+    signature = "Unlock.RequestAchievements(): boolean, string",
+    summary = "Asks the server for the list of earned achievements.",
+    returns = requestReturns, action = "RequestAchievements", command = true,
+}
 
 -- Only linked-row joins are helpers; plain rows use GameData.GetCachedRow.
 local dataMethods = {}
@@ -186,12 +211,17 @@ function UnlockApiExplorer.Execute(app, state, action)
         state.lastResult = ok and app:ReturnsResult("Unlock", action, result) or App.FormatResult(result)
         return
     end
+    if action == "RequestAchievements" then
+        local ok, submitted, status = app:CheckedCall("Unlock", "Unlock.RequestAchievements", Unlock.RequestAchievements)
+        state.lastResult = ok and app:ReturnsResult("Unlock", action, submitted, status) or App.FormatResult(submitted)
+        return
+    end
     local spec = native[action]
     if not spec then
         return
     end
     local value = state[idKey(action)]
-    local ok, unlocked
+    local ok, unlocked, second
     if action == "CheckCondition" then
         ok, unlocked = app:CheckedCall("Unlock", spec.memberId, Unlock.CheckCondition,
             state.conditionType, value)
@@ -199,13 +229,13 @@ function UnlockApiExplorer.Execute(app, state, action)
         ok, unlocked = app:CheckedCall("Unlock", spec.memberId, Unlock.IsLinkOrQuestComplete,
             value, state.minSequence, state.allowNewGamePlusBypass)
     else
-        ok, unlocked = app:CheckedCall("Unlock", spec.memberId, Unlock[action], value)
+        ok, unlocked, second = app:CheckedCall("Unlock", spec.memberId, Unlock[action], value)
     end
     if not ok then
         state.lastResult = App.FormatResult(unlocked)
         return
     end
-    local result = app:ReturnsResult("Unlock", action, unlocked)
+    local result = app:ReturnsResult("Unlock", action, unlocked, second)
     if spec.sheet and value > 0 then
         local rowOk, data = app:CheckedCall("GameData", "GameData.GetCachedRow",
             GameData.GetCachedRow, spec.sheet, value)

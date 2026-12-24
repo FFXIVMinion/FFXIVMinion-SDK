@@ -188,6 +188,29 @@ local work = Quest.FindLeve(first.LeveId)
 log(string.format("Leves: leve %d at sequence %s", first.LeveId, tostring(work and work.Sequence)))
 ```
 
+### Find where a treasure map's treasure is buried
+
+A function that returns the zone and position of the carried deciphered map's treasure, opening the map first when the place is not known yet.
+
+Changes game state. Uses `Quest.GetTreasureMap`.
+
+```lua
+local DECIPHER = 19 -- GeneralAction row; with a deciphered map it opens the map
+local opened = false
+-- Call it every update until it returns a place; nil without a deciphered map.
+local function TreasurePlace()
+    local map = Quest.GetTreasureMap()
+    if not map then
+        return nil
+    end
+    if map.SpotId == 0 and not opened then -- 0 also means "not told yet"
+        opened = Actions.Use(ActionType.GeneralAction, DECIPHER)
+        return nil
+    end
+    return map.TerritoryId, map.X, map.Y, map.Z
+end
+```
+
 ### Find where the tracked quests lead
 
 Walk the To-Do list: each quest's current objective, its count and the first location to go to.
@@ -213,6 +236,49 @@ end
 if not any then
     -- Quest.GetTrackedQuest(index) reads one position of the To-Do list directly.
     log("Tracked: none (position 1 holds " .. tostring(Quest.GetTrackedQuest(1)) .. ")")
+end
+```
+
+### List hunt bills, Wondrous Tails and the relic book
+
+The open targets of every carried hunt bill with their zone, the Wondrous Tails duties left, and what a Zodiac relic book still needs.
+
+Read-only; needs a character in game. Uses `Quest.GetHuntBills`, `Quest.GetHuntOrder`, `Quest.GetWondrousTails`, `Quest.GetRelicBook`.
+
+```lua
+local bills, carried = Quest.GetHuntBills() or {}, 0
+local open = {}
+for _, bill in ipairs(bills) do
+    carried = carried + (bill.IsTaken and 1 or 0)
+    for _, target in ipairs(bill.Targets) do -- empty unless the bill is carried
+        if target.Killed < target.Needed then
+            open[#open + 1] = string.format("%s %d/%d in %s", target.Name, target.Killed, target.Needed, tostring(target.PlaceName))
+        end
+    end
+end
+log(string.format("%d kinds of hunt bills, %d carried", #bills, carried))
+for _, line in ipairs(open) do
+    log(line)
+end
+-- What the board offers, before the bill is taken.
+local offered = bills[1] and bills[1].OfferedOrderId
+if offered then
+    log(string.format("The first board offers bill %d with %d targets", offered, #Quest.GetHuntOrder(offered)))
+end
+local journal = Quest.GetWondrousTails()
+if journal then
+    log(string.format("Wondrous Tails: %d of 9 seals", journal.SealCount))
+    for _, duty in ipairs(journal.Duties) do
+        if duty.State == "Open" then
+            log("Still open: " .. tostring(duty.Name))
+        end
+    end
+end
+local book = Quest.GetRelicBook()
+if book then
+    for _, enemy in ipairs(book.Enemies) do
+        log(string.format("Relic book: %s %d/%d", tostring(enemy.Name), enemy.Killed, enemy.Needed))
+    end
 end
 ```
 
@@ -513,3 +579,8 @@ Quest.Snipe.SetAim(state.AimX + 2, state.AimY,
 - `Quest.FindDailyQuest(questId)`: Work handle of one of today's daily quests, or nil. See recipe "List today's daily quests".
 - `Quest.GetHuntingLogRowId(logIndex, rank, entry)`: MonsterNote row ID of a hunting-log entry: key * 10000 + (rank - 1) * 10 + entry, where the key is the log's ClassJob or 100/200/300 for Grand Company logs. See recipe "Read the hunting log of the current class".
 - `Quest.GetHuntingLogEntry(logIndex, entry)`: Entry of a hunting log's current rank with names, targets and kill counts, as a fresh table; nil when the log is unavailable or completed. See recipe "Read the hunting log of the current class".
+- `Quest.GetHuntOrder(orderId)`: Return the enemies of one hunt bill. See recipe "List hunt bills, Wondrous Tails and the relic book".
+- `Quest.GetHuntBills()`: Return every kind of hunt bill with what the board offers and the kills of the carried bill. See recipe "List hunt bills, Wondrous Tails and the relic book".
+- `Quest.GetWondrousTails()`: Return the carried Wondrous Tails journal. See recipe "List hunt bills, Wondrous Tails and the relic book".
+- `Quest.GetRelicBook()`: Return the open relic book with its progress. See recipe "List hunt bills, Wondrous Tails and the relic book".
+- `Quest.GetTreasureMap()`: Return the carried deciphered treasure map and where its treasure is buried. See recipe "Find where a treasure map's treasure is buried".

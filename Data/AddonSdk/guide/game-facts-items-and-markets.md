@@ -49,6 +49,11 @@ Observed: 2026-10-21 to 2026-12-17, game 7.57 to 7.58 (Global). Facts may change
   connection; the API now refuses it as `Unavailable`. The game refuses to
   open the saddlebags in flight.
 - Retainer pages likewise need the retainer's inventory window open.
+- Free Company chest pages (`InventoryType.FreeCompanyPage1` to `5`, crystals)
+  have slots but read as empty until the player selects that compartment in
+  the `FreeCompanyChest` window. Each page loads when its compartment is
+  selected and stays readable while the window is open; an unselected page is
+  not an empty one.
 - A move right after another one is `Rejected` with result 6: wait a moment.
 
 ## Gil shops and exchanges

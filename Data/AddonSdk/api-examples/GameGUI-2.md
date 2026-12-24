@@ -73,3 +73,4 @@ Continues `GameGUI.md`, which has the orientation and recipes.
 ## No example yet
 
 - `GameGUI.CloseOceanFishingResult(index)`: Closes the result window of an ocean fishing voyage (IKDResult). (Needs API-Lib)
+- `GameGUI.AcceptCustomDeliveryRank(index)`: Presses Accept in the reward window of a Custom Delivery client's new rank (SatisfactionSupplyResult), which follows the client's scene after the delivery that filled the satisfaction. (Needs API-Lib)

@@ -597,6 +597,13 @@ local actionSpecs = {
         call = function(state) return GameGUI.CloseCustomDelivery(state.windowIndex) end,
     },
     {
+        name = "GameGUI.AcceptCustomDeliveryRank",
+        signature = "GameGUI.AcceptCustomDeliveryRank(index?: integer): boolean, string",
+        summary = "Accept the rewards of a Custom Delivery client's new rank.",
+        sideEffect = "Takes the rewards and closes the window.",
+        call = function(state) return GameGUI.AcceptCustomDeliveryRank(state.windowIndex) end,
+    },
+    {
         name = "GameGUI.ConfirmPromotion",
         signature = "GameGUI.ConfirmPromotion(index?: integer): boolean, string",
         summary = "Press Confirm in the Grand Company promotion window.",

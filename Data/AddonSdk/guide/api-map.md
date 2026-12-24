@@ -42,9 +42,11 @@ Declarations: [FFXIVMinion.d.lua](../FFXIVMinion.d.lua) (game and runtime) and [
 | Loot | `Loot` | `Loot.GetItem`, `Loot.CanRoll`, `Loot.Roll` |
 | Quests, leves, dailies | `Quest`, `GameGUI` | `Quest.IsAccepted`, `Quest.GetSequence`, `Quest.GetSteps`, `Quest.IterateTrackedQuests`, `Quest.GetTrackedQuestLevel`, `Quest.InitiateLeve`, `GameGUI.AcceptQuest`, `GameGUI.CompleteQuest`, `GameGUI.HandOverRequest` |
 | Duties | `Duty`, `Cutscene` | `Duty.GetCurrentContentFinderConditionId`, `Duty.GetContentDirector`, `Duty.HasDataBit`, `Duty.ConfirmCommence`, `Duty.LeaveCurrentContent`, `Duty.ProceedQuestBattle`, `Cutscene.Skip` |
+| Field operations | `Duty` | `Duty.IterateDynamicEvents`, `Duty.OccultCrescent`, `Duty.Eureka`, `Duty.Bozja` |
 | Crafting | `Crafting` | `Crafting.FindRecipes`, `Crafting.CheckRecipe`, `Crafting.OpenRecipe`, `Crafting.Start`, `Crafting.StartQuickSynthesis`, `Crafting.GetSynthesis`, `Crafting.StartCraftSolve` |
 | Gathering, fishing | `Gathering`, `Fishing` | `Gathering.GetNode`, `Gathering.GatherItem`, `Gathering.FindPointsByBase`, `Gathering.PlanGathering`, `Fishing.FindSpotsByFish`, `Fishing.SetBait` |
-| Unlocks | `Unlock` | `Unlock.IsLinkOrQuestComplete`, `Unlock.IsAetherCurrentUnlocked`, `Unlock.CheckCondition` |
+| Unlocks | `Unlock` | `Unlock.IsLinkOrQuestComplete`, `Unlock.IsAetherCurrentUnlocked`, `Unlock.CheckCondition`, `Unlock.RequestAchievements`, `Unlock.IsAchievementComplete`, `Unlock.GetAchievementProgress` |
+| Hunt bills, Wondrous Tails, relic book, treasure map | `Quest` | `Quest.GetTreasureMap`, `Quest.GetHuntBills`, `Quest.GetHuntOrder`, `Quest.GetWondrousTails`, `Quest.GetRelicBook` |
 | Party | `Party` | `Party.IterateMembers`, `Party.GetMember`, `Party.RespondToInvitation`, `Party.GetReadyCheck` |
 | Game windows (any) | `GameGUI`, `Agent` | `GameGUI.GetWindow`, `GameGUI.GetWindows`, `window:FireCallback`, `GameGUI.GetMenuOptions`, `GameGUI.ChooseMenuOption`, `GameGUI.AnswerYesNo`, `GameGUI.GetErrorText`, `GameGUI.GetActions`, `GameGUI.Monitor.SetCallbacks` |
 | Chat | `Chat` | `Chat.Send`, `Chat.AppendLocalMessage`; `Event.Chat.NewMessage` |

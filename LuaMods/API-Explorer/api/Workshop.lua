@@ -1,5 +1,6 @@
--- Workshop: Free Company submarine voyage data and math of API-Lib. The parts
--- read the company's house inventory; everything else is static data.
+-- Workshop: Free Company submarines. The vessels, the sector progress and the
+-- parts are read inside the company's house; everything else is static data and
+-- math of API-Lib.
 -- One lexical scope per file, so the merged package stays under LuaJIT's local limit.
 do
 WorkshopApiExplorer = {}
@@ -11,7 +12,7 @@ end
 local group = {
     id = "Workshop", icon = Icons.Anchor or Icons.Ship or Icons.Cube,
     source = "FFXIVMinion.d.lua / Workshop",
-    summary = "Submarine sectors, builds, voyage routes and parts.",
+    summary = "Registered submarines, sectors, builds, voyage routes and parts.",
     tabs = {
         { id = "data", label = "Data" },
     },
@@ -27,6 +28,21 @@ local function add(id, name, kind, signature, summary, parameters, returns, acti
     group.members[#group.members + 1] = member
     return member
 end
+
+-- Live state of the workshop, not sheet data.
+local function addLive(...)
+    local member = add(...)
+    member.staticData = nil
+    member.role = "functions"
+end
+
+addLive("Workshop.GetSubmarines", "GetSubmarines", "function", "Workshop.GetSubmarines(): Api.Workshop.Submarine[]?",
+    "The company's registered submarines: rank, status, return time, exp, parts, voyage and stats.", nil,
+    { row("submarines", "Api.Workshop.Submarine[]?", "New list; nil outside the company workshop and until the voyage control panel listed the vessels once.") }, "GetSubmarines")
+addLive("Workshop.GetSectorProgress", "GetSectorProgress", "function",
+    "Workshop.GetSectorProgress(): { Unlocked: table<integer, boolean>, Explored: table<integer, boolean> }?",
+    "The sectors the company has unlocked and explored, by SubmarineExploration row ID.", nil,
+    { row("progress", "{ Unlocked, Explored }?", "New sets; nil outside the company workshop.") }, "GetSectorProgress")
 
 local buildInput = row("build", "Api.Workshop.Build", "Built here from the partIds and rank inputs with Workshop.GetBuild.")
 
@@ -46,7 +62,7 @@ add("Workshop.GetBuild", "GetBuild", "function", "Workshop.GetBuild(partIds: int
     { row("partIds", "integer[]", "Four SubmarinePart row IDs."), row("rank", "integer", "Submarine rank.") },
     { row("build", "Api.Workshop.Build?", "Rank, Surveillance, Retrieval, Speed, Range, Favor; nil when a row is missing.") }, "GetBuild")
 add("Workshop.GetRoute", "GetRoute", "function", "Workshop.GetRoute(sectorIds: integer[], build: Api.Workshop.Build): Api.Workshop.Route?, string?",
-    "Shortest visiting order of 1 to 5 sectors of one map with distance, duration, fuel and exp. Formulas unverified against the game's preview. API-Lib.",
+    "Shortest visiting order of 1 to 5 sectors of one map with distance, duration, fuel and exp. The same values as the game's voyage planner. API-Lib.",
     { row("sectorIds", "integer[]", "Sector IDs of one map."), buildInput },
     { row("route", "Api.Workshop.Route?", "Map, Sectors, Distance, Duration (s), Fuel, Exp, InRange."), row("reason", "string?", "Why the set is invalid.") }, "GetRoute")
 add("Workshop.GetSectorValue", "GetSectorValue", "function", "Workshop.GetSectorValue(sectorId: integer, build: Api.Workshop.Build): number, boolean",
@@ -55,15 +71,12 @@ add("Workshop.GetSectorValue", "GetSectorValue", "function", "Workshop.GetSector
     { row("value", "number", "Expected gil."), row("known", "boolean", "An item of it has a market price.") }, "GetSectorValue")
 add("Workshop.ChooseRoute", "ChooseRoute", "function", "Workshop.ChooseRoute(vessel: Api.Workshop.Vessel): Api.Workshop.Route?, string?",
     "The next voyage without settings: unlock, exp, value or salvage. The panel passes the Unlocked input as the unlocked sectors. API-Lib.",
-    { row("vessel", "Api.Workshop.Vessel", "Rank, Build, Unlocked, optional Maps, KnownMaps and Fuel.") },
+    { row("vessel", "Api.Workshop.Vessel", "Rank, Build, Unlocked, optional Maps and Fuel.") },
     { row("route", "Api.Workshop.Route?", "With Reason and, for value, Value."), row("reason", "string?", "Why none fits.") }, "ChooseRoute")
-add("Workshop.GetParts", "GetParts", "function", "Workshop.GetParts(vessel: integer): Api.Workshop.Part[]?",
-    "A registered submarine's four parts from the house inventory; only inside the company's house. Unverified on the current patch. API-Lib.",
+addLive("Workshop.GetParts", "GetParts", "function", "Workshop.GetParts(vessel: integer): Api.Workshop.Part[]?",
+    "A registered submarine's four parts from the house inventory; only inside the company's house. API-Lib.",
     { row("vessel", "integer", "Registration slot, 1 to 4.") },
     { row("parts", "Api.Workshop.Part[]?", "ItemId, PartId, Slot, Condition (0 to 1), RepairMaterials; nil while a part is missing.") }, "GetParts")
--- The house inventory is live state, not sheet data.
-group.members[#group.members].staticData = nil
-group.members[#group.members].role = "functions"
 add("Workshop.FuelItemId", "FuelItemId", "property", "Workshop.FuelItemId: integer",
     "Ceruleum tank Item ID. API-Lib.", nil, { row("itemId", "integer", "10155.") }, "FuelItemId")
 add("Workshop.RepairItemId", "RepairItemId", "property", "Workshop.RepairItemId: integer",
@@ -167,8 +180,42 @@ local function routeResult(route, reason)
     return result
 end
 
+local function countSet(set)
+    local count = 0
+    for _ in pairs(set) do
+        count = count + 1
+    end
+    return count
+end
+
 -- Each call with the state's inputs, and how its return values are shown.
 local calls = {
+    GetSubmarines = function(state, app)
+        local submarines = Workshop.GetSubmarines()
+        if not submarines then
+            return app:ReturnsResult("Workshop", "GetSubmarines", nil)
+        end
+        local fields = { "Slot", "Name", "Rank", "Status", "ReturnTime", "Exp", "NextExp", "Parts", "Sectors", "Build" }
+        local result = App.TableResult(fields)
+        result.empty = "No registered submarine."
+        for _, submarine in ipairs(submarines) do
+            local row = App.AddRow(result)
+            for index, field in ipairs(fields) do
+                row[index] = App.Display(cell(submarine[field]))
+            end
+        end
+        return result
+    end,
+    GetSectorProgress = function(state, app)
+        local progress = Workshop.GetSectorProgress()
+        if not progress then
+            return app:ReturnsResult("Workshop", "GetSectorProgress", nil)
+        end
+        local result = App.TableResult({ "Field", "Sectors" })
+        App.AddRow(result, "Unlocked", countSet(progress.Unlocked))
+        App.AddRow(result, "Explored", countSet(progress.Explored))
+        return result
+    end,
     GetSector = function(state)
         local sector = Workshop.GetSector(state.sectorId)
         if not sector then

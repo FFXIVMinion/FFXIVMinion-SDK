@@ -6,7 +6,7 @@ local group = {
     id = "Target",
     icon = Icons.Crosshairs or Icons.Bullseye or Icons.Info,
     source = "FFXIVMinion.d.lua / Target",
-    summary = "Read, set and clear targets.",
+    summary = "Read, set and clear your target and focus target.",
     members = {
         {
             id = "Target.Clear", name = "Clear", kind = "function", action = "clear", command = true,
@@ -15,6 +15,15 @@ local group = {
             returns = {
                 { name = "submitted", type = "boolean", description = "True if accepted." },
                 { name = "status", type = "string", description = "Submitted, Rejected or Unavailable." },
+            },
+        },
+        {
+            id = "Target.ClearFocus", name = "ClearFocus", kind = "function", action = "clearFocus", command = true,
+            signature = "Target.ClearFocus(): boolean, string",
+            summary = "Clear your focus target.",
+            returns = {
+                { name = "submitted", type = "boolean", description = "True if cleared." },
+                { name = "status", type = "string", description = "Submitted, Unavailable or NativeFault." },
             },
         },
         {
@@ -100,11 +109,24 @@ local group = {
             },
             failure = "Raises for an invalid target or option.",
         },
+        {
+            id = "Target.SetFocus", name = "SetFocus", kind = "function", action = "setFocus", command = true,
+            signature = "Target.SetFocus(target: Api.Entity|integer): boolean, string",
+            summary = "Set your focus target; your target stays.",
+            parameters = {
+                { name = "target", type = "Api.Entity|integer", description = "Entity or object ID." },
+            },
+            returns = {
+                { name = "submitted", type = "boolean", description = "True if set." },
+                { name = "status", type = "string", description = "Submitted, Rejected (not targetable), Unavailable or NativeFault." },
+            },
+            failure = "Raises for an invalid target.",
+        },
     },
 }
 ApiExplorerRegistry.Register(group)
 
-local TargetApiExplorer = {}
+TargetApiExplorer = {}
 
 local targetReads = {
     { "Target.Get", "targetEntity", Target.Get },
@@ -166,6 +188,8 @@ function TargetApiExplorer.Execute(app, state, action)
         return
     elseif action == "clear" then
         ok, submitted, status = app:CheckedCall("Target", "Target.Clear", Target.Clear)
+    elseif action == "clearFocus" then
+        ok, submitted, status = app:CheckedCall("Target", "Target.ClearFocus", Target.ClearFocus)
     elseif action == "inRange" then
         local id = validId(state.idText)
         if not id then
@@ -175,7 +199,7 @@ function TargetApiExplorer.Execute(app, state, action)
         local rangeOk, inRange = app:CheckedCall("Target", "Target.IsInInteractRange", Target.IsInInteractRange, id)
         state.lastResult = rangeOk and ("In interaction range: " .. tostring(inRange)) or App.FormatResult(inRange)
         return
-    elseif action == "set" or action == "interact" then
+    elseif action == "set" or action == "setFocus" or action == "interact" then
         local id = validId(state.idText)
         if not id then
             state.lastResult = "Enter an object ID."
@@ -184,6 +208,8 @@ function TargetApiExplorer.Execute(app, state, action)
         if action == "set" then
             ok, submitted, status = app:CheckedCall("Target", "Target.Set", Target.Set, id,
                 state.requireOnScreen, state.requireSight)
+        elseif action == "setFocus" then
+            ok, submitted, status = app:CheckedCall("Target", "Target.SetFocus", Target.SetFocus, id)
         else
             ok, submitted, status = app:CheckedCall("Target", "Target.Interact", Target.Interact, id,
                 state.checkLineOfSight)
@@ -205,6 +231,10 @@ group.inputs = {
         targetInputs[2],
         { key = "requireOnScreen", label = "requireOnScreen", type = "bool" },
         { key = "requireSight", label = "requireOnScreenOrLineOfSight", type = "bool" },
+    },
+    setFocus = {
+        targetInputs[1],
+        targetInputs[2],
     },
     interact = {
         targetInputs[1],

@@ -72,6 +72,30 @@ local function TalkStep(npcObjectId)
 end]],
     },
     {
+        id = "WatchWithFocus",
+        title = "Keep an eye on someone with the focus target",
+        summary = "Functions that focus an object while your target stays free, read the cast of the focused one, and clear the focus.",
+        uses = { "Target.SetFocus", "Target.GetFocus", "Target.ClearFocus" },
+        example = [[
+local function Watch(entity)
+    return Target.SetFocus(entity) -- Rejected: the game does not let you target it now
+end
+
+-- The action the focused enemy casts, or nil. The focus empties when the object leaves.
+local function WatchedCast()
+    local focus = Target.GetFocus()
+    local casting, actionId
+    if focus then
+        casting, actionId = focus:GetCastInfo()
+    end
+    return casting and actionId or nil
+end
+
+local function StopWatching()
+    return Target.ClearFocus()
+end]],
+    },
+    {
         id = "WhatPointsAt",
         title = "Show every kind of target",
         summary = "The hard, soft and focus targets and what the mouse points at, in the world, on a nameplate or in the party list.",

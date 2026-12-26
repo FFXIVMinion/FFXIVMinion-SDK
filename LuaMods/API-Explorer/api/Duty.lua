@@ -19,6 +19,8 @@ local group = {
         { id = "occult", label = "Occult Crescent" },
         { id = "eureka", label = "Eureka" },
         { id = "bozja", label = "Bozja" },
+        { id = "pvp", label = "PvP" },
+        { id = "island", label = "Island Sanctuary" },
         { id = "dynamicEvents", label = "Critical Engagements" },
         { id = "events", label = "Events" },
     },
@@ -168,6 +170,10 @@ addFunction({ id = "Duty.InstanceContent.IsRouletteIncomplete", name = "IsRoulet
     signature = "Duty.InstanceContent.IsRouletteIncomplete(contentRouletteId: integer): boolean?",
     summary = "Roulette bonus still available today.", parameters = { row("contentRouletteId", "integer", "ContentRoulette row ID.") },
     returns = { row("incomplete", "boolean?", "Bonus available.") }, action = "rouletteIncomplete" }, instanceContent)
+addFunction({ id = "Duty.InstanceContent.GetRouletteRoleInNeed", name = "GetRouletteRoleInNeed",
+    signature = "Duty.InstanceContent.GetRouletteRoleInNeed(contentRouletteId: integer): string?",
+    summary = "The role with the \"Adventurer in Need\" reward now.", parameters = { row("contentRouletteId", "integer", "ContentRoulette row ID.") },
+    returns = { row("role", "string?", "Tank, Healer, DPS or None; nil for a roulette without this reward.") }, action = "rouletteRole" }, instanceContent)
 addFunction({ id = "Duty.InstanceContent.IsLimitedTimeBonusActive", name = "IsLimitedTimeBonusActive",
     signature = "Duty.InstanceContent.IsLimitedTimeBonusActive(): boolean?", summary = "A limited-time duty bonus is active.",
     returns = { row("active", "boolean?", "Nil while unreadable.") }, liveKey = "Duty.InstanceContent.IsLimitedTimeBonusActive" }, instanceContent)
@@ -414,6 +420,14 @@ addFunction({ id = "Duty.Eureka.GetElements", name = "GetElements",
     returns = { row("fire", "integer?", ""), row("ice", "integer?", ""), row("wind", "integer?", ""),
         row("earth", "integer?", ""), row("lightning", "integer?", ""), row("water", "integer?", "") },
     action = "eurekaElements" }, eureka)
+-- The Logos Manipulator's buttons (AddLogosMneme, MixLogosMnemes and the rest) are in the GameGUIActions group.
+addFunction({ id = "Duty.Eureka.GetLogos", name = "GetLogos",
+    signature = "Eureka:GetLogos(): Api.Duty.EurekaLogos?", summary = "Mnemes, held logos actions and the open Logos Manipulator.",
+    returns = { row("logos", "Api.Duty.EurekaLogos?", "A new table, nil until logos actions are unlocked and loaded.") }, action = "eurekaLogos" }, eureka)
+addFunction({ id = "Duty.Eureka.UseLogosActions", name = "UseLogosActions",
+    signature = "Eureka:UseLogosActions(slot: integer): boolean, string", summary = "Turn held logos actions into the duty actions.",
+    parameters = { row("slot", "integer", "Position in GetLogos().Slots, from 1.") },
+    returns = submittedReturns, action = "useLogosActions" }, eureka)
 local bozja = addObject("bozja", "Duty.Bozja", "Duty.Bozja: Api.Duty.Bozja", "Bozjan Southern Front and Zadnor state.", {
     { "IsActive", "boolean", "The content's data arrived." },
     { "CurrentMettle", "integer?", "" }, { "ResistanceRank", "integer?", "" },
@@ -426,6 +440,54 @@ addFunction({ id = "Duty.Bozja.UseHolsterAction", name = "UseHolsterAction",
     summary = "Put a lost action into a duty action slot, or use a lost item.",
     parameters = { row("actionId", "integer", "MYCTemporaryItem row ID."), row("slot", "integer", "Duty action slot, 0 or 1. The Explorer uses 0.") },
     returns = submittedReturns, action = "useHolsterAction" }, bozja)
+
+-- PvP ---------------------------------------------------------------------
+local pvp = addObject("pvp", "Duty.PvP", "Duty.PvP: Api.Duty.PvP", "Crystalline Conflict, Frontline and Rival Wings matches.", {})
+addFunction({ id = "Duty.PvP.GetMatch", name = "GetMatch",
+    signature = "PvP:GetMatch(): Api.Duty.PvPMatch?", summary = "State, score and objectives of the current match.",
+    returns = { row("match", "Api.Duty.PvPMatch?", "A new table, nil outside a match.") }, action = "pvpMatch" }, pvp)
+
+-- Island Sanctuary --------------------------------------------------------
+-- The buttons (EntrustPlot, CollectGranary, ScheduleCraft and the rest) are in the GameGUIActions group.
+local function addIsland(name, arguments, result, summary, parameters, returns, action, sideEffect)
+    add("island", { id = "Duty.IslandSanctuary." .. name, name = name, kind = "function",
+        signature = "Duty.IslandSanctuary." .. name .. "(" .. arguments .. "): " .. result, summary = summary .. " API-Lib.",
+        parameters = parameters, returns = returns, action = action, sideEffect = sideEffect })
+end
+local unlockedReturns = { row("unlocked", "boolean?", "Nil away from the island.") }
+addIsland("GetState", "", "Api.Duty.IslandSanctuary.State?", "Rank, vision, buildings, favors and the products' supply and demand.", nil,
+    { row("island", "Api.Duty.IslandSanctuary.State?", "Nil away from the island. Favors and Products arrive after their request.") }, "islandState")
+addIsland("GetMode", "", "integer?, integer?, string?", "The mode of the island's action bar.", nil,
+    { row("modeId", "integer?", "0 Free, 1 Gather, 2 Sow, 3 Water, 4 Cull, 5 Capture, 6 Feed, 7 Pet, 8 Beckon."), row("itemId", "integer?", "The item the mode uses."), row("name", "string?", "") }, "islandMode")
+addIsland("SetMode", "modeId: integer, itemId?: integer", "boolean, string", "Change the mode.",
+    { row("modeId", "integer", "0 Free, 1 Gather, 2 Sow, 3 Water, 4 Cull, 5 Capture, 6 Feed, 7 Pet, 8 Beckon."), row("itemId", "integer?", "Such as the seeds to sow.") }, submittedReturns, "islandSetMode", "Changes the mode.")
+addIsland("GetPlots", "", "Api.Duty.IslandSanctuary.Plot[]?", "The plots of the cropland.", nil,
+    { row("plots", "Api.Duty.IslandSanctuary.Plot[]?", "By plot number.") }, "islandPlots")
+addIsland("GetAnimals", "", "Api.Duty.IslandSanctuary.Animal[]?", "The animals in the pasture.", nil,
+    { row("animals", "Api.Duty.IslandSanctuary.Animal[]?", "") }, "islandAnimals")
+addIsland("GetExpeditions", "", "Api.Duty.IslandSanctuary.Expedition[]?", "The granaries' expeditions and what they brought.", nil,
+    { row("expeditions", "Api.Duty.IslandSanctuary.Expedition[]?", "By granary number.") }, "islandExpeditions")
+addIsland("GetSchedule", "", "Api.Duty.IslandSanctuary.Craft[]?", "The workshops' crafts of the cycle the server sent last.", nil,
+    { row("crafts", "Api.Duty.IslandSanctuary.Craft[]?", "Nil until RequestSchedule was sent once.") }, "islandSchedule")
+addIsland("IsItemUnlocked", "pouchItemId: integer", "boolean?", "Whether the isleventory shows an item.",
+    { row("pouchItemId", "integer", "MJIItemPouch row ID, from 0.") }, unlockedReturns, "islandItem")
+addIsland("IsRecipeUnlocked", "recipeId: integer", "boolean?", "Whether the crafting log shows a recipe.",
+    { row("recipeId", "integer", "MJIRecipe row ID, from 0.") }, unlockedReturns, "islandRecipe")
+addIsland("GetRecipes", "", "Api.Duty.IslandSanctuary.Recipe[]?", "The recipes of the crafting log and how often you can craft them.", nil,
+    { row("recipes", "Api.Duty.IslandSanctuary.Recipe[]?", "Nil away from the island.") }, "islandRecipes")
+addIsland("GetBuildingOffer", "index?: integer", "Api.Duty.IslandSanctuary.BuildingOffer?", "What the open construction window needs.",
+    { row("index", "integer?", "Window occurrence, from 1.") },
+    { row("offer", "Api.Duty.IslandSanctuary.BuildingOffer?", "Nil while the window is not ready.") }, "islandBuilding")
+addIsland("GetExportItems", "index?: integer", "Api.Duty.IslandSanctuary.ExportItem[]?", "The rows of the open export window's tab.",
+    { row("index", "integer?", "Window occurrence, from 1.") },
+    { row("items", "Api.Duty.IslandSanctuary.ExportItem[]?", "Nil while the window is not ready.") }, "islandExport")
+addIsland("Craft", "recipeId: integer, count?: integer", "boolean, string", "Craft a recipe of the crafting log.",
+    { row("recipeId", "integer", "MJIRecipe row ID, from 0."), row("count", "integer?", "1 to 999. The Explorer crafts one.") }, submittedReturns,
+    "islandCraft", "Uses the materials.")
+addIsland("IsFunctionUnlocked", "functionId: integer", "boolean?", "Whether the visions and the rank reached a function.",
+    { row("functionId", "integer", "MJIFunction row ID.") }, unlockedReturns, "islandFunction")
+addIsland("RequestDemand", "", "boolean, string", "Ask the server for supply and demand.", nil, submittedReturns, "islandDemand", "Sends one request.")
+addIsland("RequestFavors", "", "boolean, string", "Ask the server for the favors.", nil, submittedReturns, "islandFavors", "Sends one request.")
 
 local dynamicEventFields = {
     { "IsActive", "boolean", "The current content has critical engagements." },
@@ -624,6 +686,7 @@ function DutyApiExplorer.Refresh(app, state)
     status.occult = not Duty.OccultCrescent.IsActive and "not in Occult Crescent" or nil
     status.eureka = not (Duty.Eureka and Duty.Eureka.IsActive) and "not in Eureka" or nil
     status.bozja = not (Duty.Bozja and Duty.Bozja.IsActive) and "not in Bozja" or nil
+    status.pvp = not (Duty.PvP and Duty.PvP:GetMatch()) and "not in a PvP match" or nil
     status.dynamicEvents = not Duty.DynamicEvents.IsActive and "none in this content" or nil
 
     local tab = app.selectedTabId
@@ -688,6 +751,12 @@ local function listRange(columns, first, last, read)
         addIndexed(result, index, read(index))
     end
     return result
+end
+
+-- An item's name, its ID while the name is missing; nil for no item.
+local function itemName(itemId)
+    local item = itemId and GameData.GetCachedRow("Item", itemId)
+    return item and item.Name or itemId
 end
 
 local function named(value, names)
@@ -804,6 +873,8 @@ function DutyApiExplorer.Execute(app, state, action)
         state.lastResult = result
     elseif action == "rouletteIncomplete" then
         returns("Duty.InstanceContent.IsRouletteIncomplete", Duty.InstanceContent.IsRouletteIncomplete, state.number)
+    elseif action == "rouletteRole" then
+        returns("Duty.InstanceContent.GetRouletteRoleInNeed", Duty.InstanceContent.GetRouletteRoleInNeed, state.number)
     elseif action == "leave" then
         returns("Duty.LeaveCurrentContent", Duty.LeaveCurrentContent)
     elseif directorActions[action] then
@@ -846,6 +917,63 @@ function DutyApiExplorer.Execute(app, state, action)
     elseif action == "eurekaElements" then
         local ok, fire, ice, wind, earth, lightning, water = app:CheckedCall("Duty", "Duty.Eureka.GetElements", Duty.Eureka.GetElements, Duty.Eureka)
         state.lastResult = ok and app:ReturnsResult("Duty", action, fire, ice, wind, earth, lightning, water) or App.FormatResult(fire)
+    elseif action == "eurekaLogos" then
+        list("Duty.Eureka.GetLogos", function()
+            local result = App.TableResult({ "kind", "position", "name", "count" })
+            local logos = Duty.Eureka:GetLogos()
+            if not logos then return result end
+            local function magiaName(id)
+                local magia = GameData.GetCachedRow("EurekaMagiaAction", id)
+                local magiaAction = magia and magia.Action and GameData.GetCachedRow("Action", magia.Action)
+                return magiaAction and magiaAction.Name or ""
+            end
+            local function mnemeName(id)
+                local mneme = GameData.GetCachedRow("EurekaMagiciteItem", id)
+                return mneme and itemName(mneme.Item) or tostring(id)
+            end
+            local function addPair(kind, position, pair)
+                App.AddRow(result, kind, position, magiaName(pair.First), "")
+                App.AddRow(result, kind, position, magiaName(pair.Second), "")
+            end
+            addPair("active", "", logos.Active)
+            for position, pair in ipairs(logos.Slots) do
+                addPair("slot", position, pair)
+            end
+            for _, mneme in ipairs(logos.Mnemes) do
+                App.AddRow(result, "mneme", mneme.MnemeId, mnemeName(mneme.MnemeId), mneme.Count)
+            end
+            if logos.Mixer then
+                App.AddRow(result, "mixer state", logos.Mixer.State, "", "")
+                for position, array in ipairs(logos.Mixer.Arrays) do
+                    for _, id in ipairs(array) do
+                        App.AddRow(result, "array", position, mnemeName(id), 1)
+                    end
+                end
+                addPair("result", "", logos.Mixer.Results)
+            end
+            return result
+        end)
+    elseif action == "useLogosActions" then
+        returns("Duty.Eureka.UseLogosActions", Duty.Eureka.UseLogosActions, Duty.Eureka, state.number)
+    elseif action == "pvpMatch" then
+        list("Duty.PvP.GetMatch", function()
+            local result = App.TableResult({ "field", "value" })
+            local function addFields(prefix, fields)
+                local names = {}
+                for name in pairs(fields) do names[#names + 1] = name end
+                table.sort(names)
+                for _, name in ipairs(names) do
+                    local value = fields[name]
+                    if type(value) == "table" then
+                        addFields(prefix .. name .. ".", value)
+                    else
+                        App.AddRow(result, prefix .. name, tostring(value))
+                    end
+                end
+            end
+            addFields("", Duty.PvP:GetMatch() or {})
+            return result
+        end)
     elseif action == "bozjaHolster" then
         list("Duty.Bozja.GetHolster", function()
             local result = App.TableResult({ "actionId", "name" })
@@ -856,6 +984,119 @@ function DutyApiExplorer.Execute(app, state, action)
             end
             return result
         end)
+    elseif action == "islandState" then
+        list("Duty.IslandSanctuary.GetState", function()
+            local result = App.TableResult({ "kind", "name", "value" })
+            result.empty = "Not on the island."
+            local island = Duty.IslandSanctuary.GetState()
+            if not island then
+                return result
+            end
+            App.AddRow(result, "Rank", island.Rank, island.Experience .. "/" .. island.NeededExperience)
+            App.AddRow(result, "Vision", island.Vision, island.Objective)
+            App.AddRow(result, "Cycle day", island.CycleDay, "groove " .. island.Groove .. ", rest " .. (island.RestCycles and table.concat(island.RestCycles, " ") or "unknown"))
+            App.AddRow(result, "Cropland", "level " .. island.FarmLevel, island.PlotCount .. " plots")
+            App.AddRow(result, "Pasture", "level " .. island.PastureLevel, island.AnimalLimit .. " animals")
+            for _, kind in ipairs({ "Workshops", "Granaries", "Landmarks" }) do
+                for index, building in ipairs(island[kind]) do
+                    App.AddRow(result, kind, index, building.PlaceId == 0 and "not built" or
+                        "place " .. building.PlaceId .. ", level " .. building.Level .. (building.IsUnderConstruction and ", " .. building.HoursLeft .. " h left" or ""))
+                end
+            end
+            for _, favor in ipairs(island.Favors or {}) do
+                App.AddRow(result, "Favor", itemName(favor.ItemId), favor.Delivered .. "/" .. favor.Needed)
+            end
+            for _, product in ipairs(island.Products or {}) do
+                App.AddRow(result, "Product", itemName(product.ItemId), tostring(product.Supply) .. ", " .. tostring(product.DemandShift))
+            end
+            return result
+        end)
+    elseif action == "islandMode" then
+        returns("Duty.IslandSanctuary.GetMode", Duty.IslandSanctuary.GetMode)
+    elseif action == "islandSetMode" then
+        returns("Duty.IslandSanctuary.SetMode", Duty.IslandSanctuary.SetMode, state.number)
+    elseif action == "islandPlots" then
+        list("Duty.IslandSanctuary.GetPlots", function()
+            local result = App.TableResult({ "plot", "crop", "growth", "water", "caretaker", "yield" })
+            for plot, entry in ipairs(Duty.IslandSanctuary.GetPlots() or {}) do
+                App.AddRow(result, plot, itemName(entry.CropItemId) or "", entry.Growth, entry.Water,
+                    entry.IsEntrusted and (entry.IsCareHalted and "halted" or "yes") or "no", entry.CaretakerYield)
+            end
+            return result
+        end)
+    elseif action == "islandAnimals" then
+        list("Duty.IslandSanctuary.GetAnimals", function()
+            local result = App.TableResult({ "entityId", "name", "food", "mood", "leavings", "caretaker", "gathered" })
+            for _, animal in ipairs(Duty.IslandSanctuary.GetAnimals() or {}) do
+                App.AddRow(result, animal.EntityId, animal.Name, animal.Food, animal.Mood, animal.HasLeavings,
+                    animal.IsEntrusted and (animal.IsCareHalted and "halted" or "yes") or "no", animal.CareLeavings[1].Count .. " + " .. animal.CareLeavings[2].Count)
+            end
+            return result
+        end)
+    elseif action == "islandExpeditions" then
+        list("Duty.IslandSanctuary.GetExpeditions", function()
+            local result = App.TableResult({ "granary", "areaId", "daysLeft", "finishTime", "item", "count" })
+            for granary, expedition in ipairs(Duty.IslandSanctuary.GetExpeditions() or {}) do
+                App.AddRow(result, granary, expedition.AreaId, expedition.DaysLeft, expedition.FinishTime, "", "")
+                for _, item in ipairs(expedition.Items) do
+                    App.AddRow(result, granary, "", "", "", itemName(item.ItemId), item.Count)
+                end
+            end
+            return result
+        end)
+    elseif action == "islandSchedule" then
+        list("Duty.IslandSanctuary.GetSchedule", function()
+            local result = App.TableResult({ "workshop", "hour", "item", "started" })
+            for _, craft in ipairs(Duty.IslandSanctuary.GetSchedule() or {}) do
+                App.AddRow(result, craft.Workshop, craft.Hour, itemName(craft.ItemId), craft.IsStarted)
+            end
+            return result
+        end)
+    elseif action == "islandItem" then
+        returns("Duty.IslandSanctuary.IsItemUnlocked", Duty.IslandSanctuary.IsItemUnlocked, state.number)
+    elseif action == "islandRecipe" then
+        returns("Duty.IslandSanctuary.IsRecipeUnlocked", Duty.IslandSanctuary.IsRecipeUnlocked, state.number)
+    elseif action == "islandRecipes" then
+        list("Duty.IslandSanctuary.GetRecipes", function()
+            local result = App.TableResult({ "recipeId", "item", "owned", "maxCrafts", "materials" })
+            for _, recipe in ipairs(Duty.IslandSanctuary.GetRecipes() or {}) do
+                local materials = {}
+                for index, material in ipairs(recipe.Materials) do
+                    materials[index] = (itemName(material.ItemId) or "Any") .. " " .. material.Count .. "/" .. material.Amount
+                end
+                App.AddRow(result, recipe.RecipeId, itemName(recipe.ItemId), recipe.IsOwned, recipe.MaxCrafts, table.concat(materials, ", "))
+            end
+            return result
+        end)
+    elseif action == "islandBuilding" then
+        list("Duty.IslandSanctuary.GetBuildingOffer", function()
+            local result = App.TableResult({ "field", "value", "needed" })
+            local offer = Duty.IslandSanctuary.GetBuildingOffer()
+            if offer then
+                App.AddRow(result, "Name", offer.Name, "")
+                App.AddRow(result, "Button", offer.Button, "")
+                for _, material in ipairs(offer.Materials) do
+                    App.AddRow(result, itemName(material.ItemId), material.Count, material.Amount)
+                end
+            end
+            return result
+        end)
+    elseif action == "islandExport" then
+        list("Duty.IslandSanctuary.GetExportItems", function()
+            local result = App.TableResult({ "position", "item", "held", "price", "cowrie" })
+            for _, item in ipairs(Duty.IslandSanctuary.GetExportItems() or {}) do
+                App.AddRow(result, item.Position, itemName(item.ItemId), item.Count, item.Price, itemName(item.CowrieItemId))
+            end
+            return result
+        end)
+    elseif action == "islandCraft" then
+        returns("Duty.IslandSanctuary.Craft", Duty.IslandSanctuary.Craft, state.number, 1)
+    elseif action == "islandFunction" then
+        returns("Duty.IslandSanctuary.IsFunctionUnlocked", Duty.IslandSanctuary.IsFunctionUnlocked, state.number)
+    elseif action == "islandDemand" then
+        returns("Duty.IslandSanctuary.RequestDemand", Duty.IslandSanctuary.RequestDemand)
+    elseif action == "islandFavors" then
+        returns("Duty.IslandSanctuary.RequestFavors", Duty.IslandSanctuary.RequestFavors)
     elseif action == "useHolsterAction" then
         returns("Duty.Bozja.UseHolsterAction", Duty.Bozja.UseHolsterAction, Duty.Bozja, state.number, 0)
     elseif action == "dynamicEvents" then
@@ -890,6 +1131,11 @@ group.inputs = {
     usePomander = number("slot", "0 to 15"),
     useStone = number("slot", "0 to 2"),
     changeSupportJob = number("supportJob", "MKDSupportJob row ID, 0 to 23"),
+    islandSetMode = number("modeId", "Mode ID, 0 to 8"),
+    islandItem = number("pouchItemId", "MJIItemPouch row ID, from 0"),
+    islandRecipe = number("recipeId", "MJIRecipe row ID, from 0"),
+    islandCraft = number("recipeId", "MJIRecipe row ID, from 0"),
+    islandFunction = number("functionId", "MJIFunction row ID"),
     useHolsterAction = number("actionId", "MYCTemporaryItem row ID"),
     availability = number("contentFinderConditionId", "ContentFinderCondition row ID, such as 4 for Sastasha"),
     queueDuties = { { key = "idsText", label = "IDs", type = "text", hint = "4, 5", tooltip = "One to five ContentFinderCondition row IDs" } },

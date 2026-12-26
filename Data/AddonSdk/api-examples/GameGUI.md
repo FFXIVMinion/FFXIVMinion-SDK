@@ -263,6 +263,87 @@ local function ExchangeStep(tier, category, itemId, quantity)
 end
 ```
 
+### Entrust duplicates to a retainer
+
+A step function that moves every stackable the retainer already holds out of the bags, except the items to keep.
+
+Changes game state. Uses `GameGUI.OpenEntrustDuplicates`, `GameGUI.GetEntrustDuplicates`, `GameGUI.ToggleEntrustItem`, `GameGUI.ConfirmEntrustDuplicates`, `GameGUI.CloseEntrustDuplicates`, `GameGUI.GetEntrustProgress`, `GameGUI.CloseEntrustProgress`.
+
+```lua
+-- With the retainer's inventory open: its menu's first choice.
+local keep = { [5106] = true } -- Item IDs that stay in the bags
+local asked = false
+
+-- Call it about every half second. Returns true once everything has moved.
+local function EntrustStep()
+    local progress = GameGUI.GetEntrustProgress()
+    local items = GameGUI.GetEntrustDuplicates()
+    if items and #items > 0 then
+        local moving = #items
+        for row, item in ipairs(items) do
+            if keep[item.ItemId] then
+                GameGUI.ToggleEntrustItem(row) -- every row starts ticked
+                moving = moving - 1
+            end
+        end
+        if moving > 0 then
+            GameGUI.ConfirmEntrustDuplicates()
+            return false
+        end
+        GameGUI.CloseEntrustDuplicates()
+        return true
+    elseif asked and progress == 1 then
+        GameGUI.CloseEntrustProgress()
+        return true
+    elseif not asked then
+        asked = GameGUI.OpenEntrustDuplicates()
+    end
+    return false
+end
+```
+
+### Fertilize a garden bed
+
+A step function that opens a planted bed, chooses Fertilize and uses a stack of the bags on it.
+
+Changes game state. Uses `GameGUI.GetGardenBedMenu`, `GameGUI.SelectMenuOption`, `GameGUI.AdvanceTalk`, `Target.Interact`, `GameGUI.GetItemMenu`, `GameGUI.ChooseItemMenuEntry`, `GameGUI.OpenItemMenu`, `GameGUI.CloseItemMenu`, `GameData.GetCachedRow`.
+
+```lua
+local FERTILIZE_ADDON = 6423 -- Addon row of the item menu's "Fertilize"
+local picking = false
+
+-- Stand within reach and call it about once a second with an entry of
+-- World.GetGardenBeds() and the slot of a fertilizer (such as Fish Meal, 7767)
+-- in your bags, until it returns "Done" (one used up), "Refused" (the crop was
+-- fertilized a short while ago) or "NothingPlanted".
+local function FertilizeStep(bed, containerType, slot)
+    if GameGUI.GetItemMenu() then
+        picking = false
+        if GameGUI.ChooseItemMenuEntry(GameData.GetCachedRow("Addon", FERTILIZE_ADDON).Text) then
+            return "Done"
+        end
+        -- The game was not waiting for a fertilizer: it had refused the bed.
+        GameGUI.CloseItemMenu()
+        return "Refused"
+    elseif picking then
+        return select(2, GameGUI.OpenItemMenu(containerType, slot))
+    end
+    local menu = GameGUI.GetGardenBedMenu()
+    if menu then
+        if not menu.Fertilize then
+            GameGUI.SelectMenuOption(menu.Exit)
+            return "NothingPlanted"
+        end
+        picking = GameGUI.SelectMenuOption(menu.Fertilize)
+        return "Picking"
+    elseif GameGUI.IsWindowVisible("Talk") then
+        return select(2, GameGUI.AdvanceTalk())
+    end
+    local object = Entities.Get(bed.EntityId)
+    return object and select(2, Target.Interact(object)) or "NotLoaded"
+end
+```
+
 ### Find a window and read its texts
 
 The loaded and visible windows, the parameter bar's position, size, first value, nodes and texts.
@@ -366,6 +447,67 @@ local function CloseInventory()
 end
 ```
 
+### Open a window of the main menu
+
+A function that opens any main menu entry by its name when the character has unlocked it.
+
+Changes game state. Uses `GameData.GetRow`, `GameGUI.IsMainCommandUnlocked`, `GameGUI.RunMainCommand`.
+
+```lua
+-- name: as the game's menu shows it in the client's language, such as "Journal".
+-- A window that is already open closes.
+local function OpenMenuEntry(name)
+    for id = 1, 120 do
+        local row = GameData.GetRow("MainCommand", id)
+        if row and row.Name == name then
+            if not GameGUI.IsMainCommandUnlocked(id) then
+                return false, "Locked"
+            end
+            return GameGUI.RunMainCommand(id)
+        end
+    end
+    return false, "NotFound"
+end
+```
+
+### Plant a seed in a garden bed
+
+A step function that opens an empty bed, chooses soil and seed and confirms.
+
+Changes game state. Uses `World.GetPlanting`, `GameGUI.OpenPlantingItems`, `GameGUI.SelectPlantingItem`, `GameGUI.ConfirmPlanting`, `GameGUI.GetWorkshopQuestion`, `GameGUI.AnswerYesNo`, `GameGUI.GetGardenBedMenu`, `GameGUI.SelectMenuOption`, `GameGUI.AdvanceTalk`, `Target.Interact`.
+
+```lua
+-- Stand within reach and call it about once a second with an entry of
+-- World.GetGardenBeds(), a soil and a seed item ID of your bags. It uses both up.
+local function PlantStep(bed, soilId, seedId)
+    if GameGUI.GetWorkshopQuestion() == "plant" then
+        return GameGUI.AnswerYesNo(true)
+    end
+    local planting = World.GetPlanting()
+    if planting then
+        if planting.Soil and planting.Seed then
+            return GameGUI.ConfirmPlanting()
+        end
+        local kind, itemId = "soil", soilId
+        if planting.Soil then
+            kind, itemId = "seed", seedId
+        end
+        if #planting.Choices > 0 then
+            return GameGUI.SelectPlantingItem(itemId)
+        end
+        return GameGUI.OpenPlantingItems(kind)
+    end
+    local menu = GameGUI.GetGardenBedMenu()
+    if menu then
+        return GameGUI.SelectMenuOption(menu.Plant or menu.Exit)
+    elseif GameGUI.IsWindowVisible("Talk") then
+        return GameGUI.AdvanceTalk()
+    end
+    local object = Entities.Get(bed.EntityId)
+    return object and Target.Interact(object)
+end
+```
+
 ### Play the Mini and Jumbo Cactpot
 
 A Mini Cactpot step that uncovers spots and picks the line with the highest known sum, and a Jumbo Cactpot ticket purchase.
@@ -408,6 +550,41 @@ end
 
 local function CloseJumboResults()
     return GameGUI.CloseJumboCactpotResults()
+end
+```
+
+### Read and supply the workshop project
+
+Functions that list what the project's phase still needs and hand one material over, from the fabrication station's menu.
+
+Changes game state. Uses `GameGUI.GetWorkshopMenu`, `GameGUI.SelectMenuOption`, `GameGUI.GetCompanyProject`, `GameGUI.ContributeProjectMaterial`, `GameGUI.GetWorkshopQuestion`, `GameGUI.AnswerYesNo`, `GameGUI.CloseCompanyProject`.
+
+```lua
+-- { [itemId] = amount still needed }, or nil while the window opens.
+local function MissingMaterials()
+    local project = GameGUI.GetCompanyProject()
+    if not project then
+        local menu = GameGUI.GetWorkshopMenu()
+        if menu and menu.Kind == "project" and menu.Contribute then
+            GameGUI.SelectMenuOption(menu.Contribute)
+        end
+        return nil
+    end
+    local missing = {}
+    for _, material in ipairs(project.Materials) do
+        missing[material.ItemId] = (material.Needed - material.Delivered) * material.Quantity
+    end
+    GameGUI.CloseCompanyProject()
+    return missing
+end
+
+-- The materials go to the company. The item request window opens next: fill it with
+-- Agent.NpcTrade.StageRequestedItems and GameGUI.HandOverRequest, then call this again.
+local function ContributeStep(row)
+    if GameGUI.GetWorkshopQuestion() == "contribute" then
+        return GameGUI.AnswerYesNo(true)
+    end
+    return GameGUI.ContributeProjectMaterial(row)
 end
 ```
 
@@ -515,6 +692,10 @@ local function BuyFirstCreditItemStep(quantity)
         return GameGUI.AnswerYesNo(true)
     end
     local shop = GameGUI.GetCompanyCreditShop()
+    if shop and not shop.CanBuy then -- your company rank may not spend credits
+        GameGUI.CloseCompanyCreditShop()
+        return false, shop.Reason
+    end
     if not shop or (shop.Credits or 0) < (shop.Cost or 0) * quantity then
         GameGUI.CloseCompanyCreditShop()
         return false, "not enough credits"
@@ -669,6 +850,27 @@ local function SelectInJournal(leveId)
 end
 ```
 
+### Tend a garden bed
+
+A step function that opens a bed's menu, tends its plant and leaves the menu.
+
+Changes game state. Uses `Entities.Get`, `Target.Interact`, `GameGUI.IsWindowVisible`, `GameGUI.AdvanceTalk`, `GameGUI.GetGardenBedMenu`, `GameGUI.SelectMenuOption`.
+
+```lua
+-- Stand within reach and call it every update with an entry of World.GetGardenBeds().
+-- The bed says how it does first; one on another estate opens no menu after that.
+local function TendStep(bed)
+    local menu = GameGUI.GetGardenBedMenu()
+    if menu then
+        return GameGUI.SelectMenuOption(menu.Tend or menu.Exit)
+    elseif GameGUI.IsWindowVisible("Talk") then
+        return GameGUI.AdvanceTalk()
+    end
+    local object = Entities.Get(bed.EntityId)
+    return object and Target.Interact(object)
+end
+```
+
 ### Trade collectables and serve custom deliveries
 
 Step functions for the Collectable Appraiser and a Custom Delivery client.
@@ -739,6 +941,35 @@ local function GoToShownWard()
 end
 ```
 
+### Use the game's item menu
+
+Open the menu of a bag stack, read what the game offers for it and close it again.
+
+Changes game state. Uses `Inventory.GetSlot`, `GameGUI.OpenItemMenu`, `GameGUI.GetItemMenu`, `GameGUI.CloseItemMenu`.
+
+```lua
+-- The menu shows a moment after OpenItemMenu: open it, then read on a later
+-- update. GameGUI.ChooseItemMenuEntry(text) takes an entry instead.
+local function OpenMenu(containerType, slot)
+    local stack = Inventory.GetSlot(containerType, slot)
+    if not stack or stack.ItemId == 0 then
+        return false, "Empty"
+    end
+    return GameGUI.OpenItemMenu(containerType, slot)
+end
+
+local function ReadMenu()
+    local menu = GameGUI.GetItemMenu()
+    if not menu then
+        return nil
+    end
+    for position, entry in ipairs(menu.Entries) do
+        log(("Item menu: %d %s%s"):format(position, entry.Text, entry.IsEnabled and "" or " (greyed out)"))
+    end
+    return GameGUI.CloseItemMenu()
+end
+```
+
 ## Functions
 
 ### `GameGUI.Monitor.SetCallbacks(enabled, windows)`
@@ -758,6 +989,8 @@ GameGUI.Monitor.SetCallbacks(true, { "SelectString" })
 - `Api.GameWindow:ReceiveEvent(eventType, eventParam)`: Sends an event to the window's own event handler, as the game does when a control registered for that event is used, such as a button click (AtkEventType 25). See recipe "Record a window's callbacks and replay one".
 - `GameGUI.GetCommandNames()`: Return a shared, sorted, immutable list of command names. See recipe "Read the command and action catalogs".
 - `GameGUI.ExecuteCommand(command, param1, param2, param3, param4)`: Sends one raw command with up to four signed 32-bit integer parameters. See recipe "Send a raw game command".
+- `GameGUI.RunMainCommand(mainCommandId)`: Runs a command of the game's main menu, such as opening a window; most of them toggle it. See recipe "Open a window of the main menu".
+- `GameGUI.IsMainCommandUnlocked(mainCommandId)`: See recipe "Open a window of the main menu".
 - `GameGUI.ExecuteLocationCommand(command, x, y, z, param1, param2, param3, param4)`: Sends a raw command with a world position and up to four signed integer parameters. See recipe "Send a raw game command".
 - `GameGUI.Monitor.SetCommands(enabled)`: Starts or stops logging the game's raw commands to the console. See recipe "Record a window's callbacks and replay one".
 - `GameGUI.Monitor.IsMonitoringCommands()`: See recipe "Read the command and action catalogs".
@@ -771,61 +1004,15 @@ GameGUI.Monitor.SetCallbacks(true, { "SelectString" })
 - `GameGUI.GetWindowNodes(name, index)`: Read a ready window's node tree on demand. See recipe "Find a window and read its texts".
 - `GameGUI.AddItemMenuEntry(text, callback, filter)`: Adds an entry to the top of the game's item context menu (the end when that menu has a submenu): the right-click menu of a stack in the bags, armoury chest, saddlebags or retainer bags. See recipe "Add an entry to the item menu".
 - `GameGUI.RemoveItemMenuEntry(entryId)`: Removes an entry of the calling addon from the item context menu. See recipe "Add an entry to the item menu".
+- `GameGUI.OpenItemMenu(containerType, slot)`: Opens the game's menu of a stack, as a right click on it does; the window that shows the stack may be closed. See recipe "Fertilize a garden bed".
+- `GameGUI.GetItemMenu()`: The open item menu, opened by a right click or GameGUI.OpenItemMenu. See recipe "Fertilize a garden bed".
+- `GameGUI.ChooseItemMenuEntry(texts)`: Chooses an entry of the open item menu by its text: the first of several candidate texts the menu shows, exact (ignoring case and punctuation) before contained. See recipe "Fertilize a garden bed".
+- `GameGUI.CloseItemMenu(index)`: Closes the open item menu without choosing. See recipe "Fertilize a garden bed".
 - `GameGUI.AddItemTooltipLine(text, filter)`: Adds a line to the game's item tooltip, the window that shows an item's details while the mouse is over it: in the bags, armoury chest, saddlebags and retainer bags, and also on market listings, shops, chat links and other item lists. See recipe "Add lines to the item tooltip".
 - `GameGUI.RemoveItemTooltipLine(lineId)`: Removes a line of the calling addon from the item tooltip. See recipe "Add lines to the item tooltip".
 - `GameGUI.NormalizeText(text)`: Lowercase text without punctuation, for comparing UI text with sheet text. See recipe "Find a window and read its texts".
-- `GameGUI.IsWindowVisible(name, index)`: True while the window is loaded, ready and visible. See recipe "Move a stack into the saddlebags" in `Inventory.md`.
+- `GameGUI.IsWindowVisible(name, index)`: True while the window is loaded, ready and visible. See recipe "Blast off to a planet" in `CosmicExploration.md`.
 - `GameGUI.GetWindowTexts(name, index)`: Visible text nodes of a ready window, top to bottom, as a new list. See recipe "Find a window and read its texts".
 - `GameGUI.GetErrorText()`: The error message the game shows mid-screen for a refused action ("Too far away."), as plain text in the client's language. See recipe "Read the prompts on screen".
 - `GameGUI.FindWindowText(name, text, index)`: A visible text in a window: exact normalized match first, then containment. See recipe "Find a window and read its texts".
 - `GameGUI.ClickWindowText(name, text, index)`: Clicks the middle of a visible text with Input.ClickAt, as the player would. See recipe "Answer menus, talk and prompts".
-- `GameGUI.ChooseMenuOption(texts, index)`: Chooses a SelectString, SelectIconString or CutSceneSelectString option by its text: the first of several candidate texts (one per client language) that the menu shows, exact (ignoring case and punctuation) before contained. See recipe "Answer menus, talk and prompts".
-- `GameGUI.GetMenuOptions(index)`: The visible menu and its option texts, read from the window's values. See recipe "Read the prompts on screen".
-- `GameGUI.AnswerYesNo(yes, index)`: Answers the visible SelectYesno prompt through its callback. See recipe "Visit another world" in `Travel.md`.
-- `GameGUI.SubmitInputString(text, index)`: Enters a text in the visible InputString window, such as the chocobo's name in My Little Chocobo, and presses OK. See recipe "Answer menus, talk and prompts".
-- `GameGUI.IsSkipCutscenePrompt(index)`: True while the "Skip cutscene?" prompt is shown: the SelectString menu the game opens when Escape is pressed during a cutscene, or the "Skip?" SelectYesno some scenes ask instead. See recipe "Read the prompts on screen".
-- `GameGUI.AnswerSkipCutscene(yes, index)`: Answers the visible "Skip cutscene?" prompt or "Skip?" question through its callback; Yes ends the cutscene. See recipe "Answer menus, talk and prompts".
-- `GameGUI.ChooseSystemMenuCommand(mainCommandId, index)`: Chooses an entry of the open System menu (Escape menu in the game) by its MainCommand row, in any client language. See recipe "Use the System menu and the ward list".
-- `GameGUI.LogOut()`: Logs out to the title screen the way the player does: opens the System menu, chooses Log Out and answers Yes to the game's question. See recipe "Use the System menu and the ward list".
-- `GameGUI.ConfirmDialogue(index)`: Presses OK in the visible Dialogue window, which shows game errors. See recipe "Answer menus, talk and prompts".
-- `GameGUI.GetDialogueError(index)`: The error the visible Dialogue window shows, independent of the client language. See recipe "Read the prompts on screen".
-- `GameGUI.ConfirmOk(index)`: Presses OK in the visible SelectOk notice, a window with only an OK button. See recipe "Answer menus, talk and prompts".
-- `GameGUI.GetNumberRange(index)`: The allowed range of the visible InputNumeric window. See recipe "Read the prompts on screen".
-- `GameGUI.EnterNumber(amount, index)`: Enters an amount in the visible InputNumeric window and presses OK. See recipe "Answer menus, talk and prompts".
-- `GameGUI.CancelNumber(index)`: Presses Cancel in the visible InputNumeric window. See recipe "Answer menus, talk and prompts".
-- `GameGUI.AcceptQuest(questId, index)`: Accepts the quest the JournalAccept window offers. See recipe "Accept, hand in and complete quests".
-- `GameGUI.DeclineQuest(index)`: Presses Decline in the JournalAccept window; the quest stays unaccepted. See recipe "Accept, hand in and complete quests".
-- `GameGUI.CompleteQuest(rewardItemId, index)`: Completes the quest the JournalResult window shows. See recipe "Accept, hand in and complete quests".
-- `GameGUI.GetQuestRewardChoices(index)`: The optional reward items the visible JournalResult window offers, read from its values. See recipe "Accept, hand in and complete quests".
-- `GameGUI.HandOverRequest(index)`: Presses Hand Over in the Request window, after the items are on its rows (Agent.NpcTrade.StageRequestedItems). See recipe "Accept, hand in and complete quests".
-- `GameGUI.CancelRequest(index)`: Presses Cancel in the Request window (its close callback), leaving the items in the bags. See recipe "Accept, hand in and complete quests".
-- `GameGUI.CloseShop(index)`: Closes a vendor's Shop window (its close callback). See recipe "Close windows by name".
-- `GameGUI.TravelToWard(index)`: Travels to the ward shown in a residential district's ward list (HousingSelectBlock); the game then asks to confirm. See recipe "Use the System menu and the ward list".
-- `GameGUI.CloseWardList(index)`: Closes a residential district's ward list. See recipe "Close windows by name".
-- `GameGUI.CloseHowToNotice(index)`: Closes the HowToNotice tutorial window, such as "Quest Battles" before a solo quest battle. See recipe "Close windows by name".
-- `GameGUI.CloseContentsTutorial(index)`: Closes the ContentsTutorial window that a newly unlocked content opens (Duty Overview, Hall of the Novice) the way the player does: turns its pages to the last one, then presses Close. See recipe "Close windows by name".
-- `GameGUI.CloseEventTutorial(index)`: Closes the EventTutorial window a quest opens inside its event, such as Guard in You Have Selected Regicide, the way the player does: clicks Next to the last page with Input.ClickAt, then presses Close. See recipe "Close windows by name".
-- `GameGUI.CloseCraftingLog(index)`: Closes the crafting log (the RecipeNote window's close callback). See recipe "Close windows by name".
-- `GameGUI.CloseMarketBoard(index)`: Closes the market board (the ItemSearch window's close callback). See recipe "Close windows by name".
-- `GameGUI.SelectRetainer(row, index)`: Summons a retainer from the summoning bell's list (the RetainerList window's callback) by its row; the retainer greets in a Talk window, then shows its menu. See recipe "Reprice a retainer's market listings".
-- `GameGUI.CloseRetainerList(index)`: Closes the summoning bell's retainer list (RetainerList, its close callback). See recipe "Reprice a retainer's market listings".
-- `GameGUI.CloseRetainerSellList(index)`: Closes a retainer's market list (RetainerSellList, its close callback); the retainer's menu returns. See recipe "Reprice a retainer's market listings".
-- `GameGUI.GetRetainerListings(index)`: Reads the rows of a retainer's open market list (RetainerSellList). See recipe "Reprice a retainer's market listings".
-- `GameGUI.OpenRetainerListingMenu(row, index)`: Opens the context menu of a row of a retainer's market list; its first entry is Adjust Price (GameGUI.ChooseAdjustPrice). See recipe "Reprice a retainer's market listings".
-- `GameGUI.ChooseAdjustPrice(index)`: Chooses Adjust Price, the first entry of a market listing's context menu (ContextMenu); the price window (RetainerSell) opens. See recipe "Reprice a retainer's market listings".
-- `GameGUI.GetRetainerSell(index)`: Reads the open price window (RetainerSell). See recipe "Reprice a retainer's market listings".
-- `GameGUI.CompareRetainerPrices(index)`: Presses Compare Prices in the price window: ItemSearchResult opens and the item's market listings arrive in Market.GetItemSearch. See recipe "Reprice a retainer's market listings".
-- `GameGUI.CloseItemSearchResult(index)`: Closes an item's market listings (ItemSearchResult, its close callback). See recipe "Close windows by name".
-- `GameGUI.SetRetainerSellPrice(price, index)`: Sets the asking price per item in the price window; nothing changes before GameGUI.ConfirmRetainerSell. See recipe "Reprice a retainer's market listings".
-- `GameGUI.ConfirmRetainerSell(index)`: Presses Confirm in the price window: the listing takes the shown price and the window closes. See recipe "Reprice a retainer's market listings".
-- `GameGUI.SetRetainerGil(amount, index)`: Sets the amount in a retainer's gil window (Bank, opened by the retainer menu's "Entrust or withdraw gil"). See recipe "Move gil and run ventures".
-- `GameGUI.SwitchRetainerGilMode(index)`: Switches a retainer's gil window between withdraw (as it opens) and entrust; the amount becomes 0. See recipe "Move gil and run ventures".
-- `GameGUI.ConfirmRetainerGil(index)`: Presses Proceed in a retainer's gil window: the amount moves and the window closes. See recipe "Move gil and run ventures".
-- `GameGUI.CloseSaddlebags(index)`: Closes the saddlebag window (InventoryBuddy, its close callback). See recipe "Close windows by name".
-- `GameGUI.IsRetainerInventoryOpen(index)`: Whether a retainer's inventory window is open, which its menu's "Entrust or withdraw items" opens: InventoryRetainer, or InventoryRetainerLarge when the character's Retainer Inventory Interface setting is Expanded (System.Config ItemInventryRetainerWindowSizeType 1). See recipe "Move gil and run ventures".
-- `GameGUI.CloseRetainerInventory(index)`: Closes a retainer's inventory window in either layout (see GameGUI.IsRetainerInventoryOpen, its close callback); the menu returns. See recipe "Move gil and run ventures".
-- `GameGUI.AssignVenture(index)`: Presses Assign in the venture window (RetainerTaskAsk), which a venture kind of the retainer menu's "Assign venture." or GameGUI.ReassignVenture opens: the retainer leaves on the venture and its venture tokens are spent. See recipe "Move gil and run ventures".
-- `GameGUI.DeclineVenture(index)`: Presses Return in the venture window (RetainerTaskAsk): the window closes and nothing is assigned. See recipe "Move gil and run ventures".
-- `GameGUI.CollectVenture(index)`: Presses Confirm in a finished venture's report (RetainerTaskResult, opened by the retainer menu's "View venture report. See recipe "Move gil and run ventures".
-- `GameGUI.ReassignVenture(index)`: Presses Reassign in a finished venture's report (RetainerTaskResult): the rewards go to the bags and the venture window (RetainerTaskAsk) offers the same venture again; confirm it with GameGUI.AssignVenture. See recipe "Move gil and run ventures".
-- `GameGUI.GetWorkshopMenu(index)`: Recognizes the Free Company workshop menu on screen by its sheet texts: the voyage panel's management menu (CustomTalk 721343/721154), the submarine list and a submarine's menu (HouFixCompanySubmarine rows), the additional chambers' menu (CmnDefHousingPersonalRoomEntrance rows 9 and 11) and the mammet's Company Credit Exchange (FccShop 2752515). See recipe "Send a submarine and collect its report".

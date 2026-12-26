@@ -198,6 +198,29 @@ local function TransmuteStep(slots)
 end
 ```
 
+### Find an item in the saddlebags, the dresser and with the retainers
+
+Names every storage outside the bags that holds an item, without a bell or an open window.
+
+Read-only. Uses `Inventory.FindRemembered`, `Inventory.GetItemCount`, `Retainers.Iterate`.
+
+```lua
+local ITEM_ID = 5333 -- Hempen Yarn
+local places, total = Inventory.FindRemembered(ITEM_ID)
+local names = {}
+for _, retainer in Retainers.Iterate() do -- empty until a summoning bell was used this session
+    names[retainer.Id] = retainer.Name
+end
+local lines = {}
+for index, place in ipairs(places) do
+    local name = place.Kind == "Retainer" and names[place.RetainerId] or place.Kind
+    -- IsCurrent false: from the game's saved file, not yet confirmed in this session.
+    lines[index] = string.format("%s %d%s", name, place.Quantity, place.IsCurrent and "" or "?")
+end
+log(string.format("Item %d: %d in the bags, %d elsewhere %s", ITEM_ID, Inventory.GetItemCount(ITEM_ID),
+    total, table.concat(lines, ", ")))
+```
+
 ### Find worn gear and repair it with Dark Matter
 
 A query over the equipped gear and armoury chest finds items below 30 percent condition; the repair is a function you call.
@@ -441,6 +464,29 @@ local function UseNextItem()
 end
 ```
 
+### Read the Free Company chest's history
+
+What went into and out of the open Free Company chest, summed up per item.
+
+Read-only. Uses `Inventory.GetFreeCompanyChestHistory`, `GameData.GetCachedRow`.
+
+```lua
+-- GameGUI.OpenFreeCompanyChestHistory opens the window from the open chest.
+local entries = Inventory.GetFreeCompanyChestHistory()
+if not entries then
+    log("History: the window is closed")
+    return
+end
+local balance = {}
+for _, entry in ipairs(entries) do
+    balance[entry.ItemId] = (balance[entry.ItemId] or 0) + (entry.IsDeposit and entry.Quantity or -entry.Quantity)
+end
+log(string.format("History: %d moves", #entries))
+for itemId, quantity in pairs(balance) do
+    log(GameData.GetCachedRow("Item", itemId).Name, string.format("%+d", quantity))
+end
+```
+
 ### See what the Inventory settings would sell
 
 Read the stacks the active profile's sell settings take, and the player's choice for one item.
@@ -522,6 +568,76 @@ local function SplitOff(containerType, slotIndex, quantity)
         return false, status .. " " .. tostring(result) -- result 6: too soon, try later
     end
     return true
+end
+```
+
+### Use the Free Company chest
+
+With the chest window open: load a compartment, then move part of a bag stack into its first free slot, take items out, or move gil; what is in the chest belongs to the company.
+
+Changes game state. Uses `Inventory.GetFreeCompanyChest`, `GameGUI.SelectFreeCompanyChestCompartment`, `Inventory.GetContainerSize`, `Inventory.GetSlot`, `Inventory.MoveItem`, `Inventory.DepositFreeCompanyChestGil`, `GameGUI.CloseFreeCompanyChest`.
+
+```lua
+local selectAt = 0
+
+-- compartment: 1 to 5. Returns the InventoryType once its content is there, nil
+-- while it loads or the window is closed, false when you may not see it.
+local function LoadCompartment(compartment)
+    local chest = Inventory.GetFreeCompanyChest()
+    if not chest then
+        return nil -- interact with a Company Chest first
+    end
+    local wanted = InventoryType["FreeCompanyPage" .. compartment]
+    for _, container in ipairs(chest.Containers) do
+        if container.Type == wanted then
+            if container.Access == "None" then
+                return false
+            end
+            if container.IsLoaded then
+                return wanted, container.Access
+            end
+            if MonotonicNow() >= selectAt then
+                selectAt = MonotonicNow() + 4000 -- the game loads one part at a time, 3 s each
+                GameGUI.SelectFreeCompanyChestCompartment(compartment)
+            end
+            return nil
+        end
+    end
+    return false -- the company's rank does not open this compartment
+end
+
+-- Call from OnUpdate until it returns true or false.
+local function DepositItems(compartment, bagSlot, quantity)
+    local container, access = LoadCompartment(compartment)
+    if not container then
+        return container
+    end
+    if access == "View" then
+        return false
+    end
+    for index = 0, Inventory.GetContainerSize(container) - 1 do
+        if Inventory.GetSlot(container, index).IsEmpty then
+            local submitted, status, result = Inventory.MoveItem(bagSlot.ContainerType, bagSlot.Slot, container, index, quantity)
+            if not submitted and result == 6 then
+                return nil -- an earlier move still waits for the server
+            end
+            -- Submitted: the items move once the server answered (IsBusy until then).
+            return submitted, status
+        end
+    end
+    return false
+end
+
+local function DepositGil(gil)
+    local chest = Inventory.GetFreeCompanyChest()
+    if not chest or not chest.Gil or chest.IsBusy then
+        return nil
+    end
+    return Inventory.DepositFreeCompanyChestGil(gil)
+end
+
+local function CloseChest()
+    return GameGUI.CloseFreeCompanyChest()
 end
 ```
 
@@ -631,7 +747,7 @@ query:SetContainers(InventoryGroup.PlayerBags,
 - `Inventory.GetSlot(containerType, slot)`: Returns a slot handle, including for an empty slot, or nil when the container or slot is unavailable. See recipe "Discard one stack, guarded".
 - `Inventory.GetItemCount(itemId, selection, hq, collectable)`: Counts matching items by quantity. See recipe "Count an item the character has".
 - `Inventory.GetEquippedItemCount(itemId, hq, collectable)`: Counts an item the character carries: the bags, crystals, key items, the armoury chest and the equipped gear. See recipe "Count an item the character has".
-- `Inventory.GetFreeSlots(selection)`: Counts empty slots in one group or container. See recipe "Extract materia from fully spiritbonded gear".
+- `Inventory.GetFreeSlots(selection)`: Counts empty slots in one group or container. See recipe "Take everything out of the mailbox" in `Social.md`.
 - `Inventory.GetContainerSize(containerType)`: Returns the slot count for one loaded physical container, or nil when it is not loaded. See recipe "Move a stack into the saddlebags".
 - `Inventory.NormalizeItemId(itemId)`: Converts an encoded HQ or collectable item ID to its base Item ID. See recipe "Classify the first bag item".
 - `Inventory.IsItemObtained(itemId)`: The game's "Obtained" mark of an unlock item: whether the character already has the minion, mount, orchestrion roll, Triple Triad card, unlock link (emote, hairstyle and the like), barding, fashion accessory or facewear its ItemAction teaches. See recipe "Classify the first bag item".
@@ -639,7 +755,11 @@ query:SetContainers(InventoryGroup.PlayerBags,
 - `Inventory.GetSortedSlot(containerType, displayPosition)`: Returns the item in a displayed sort position, or nil while sorting or when unavailable. See recipe "Sort the first bag page and wait for it".
 - `Inventory.GetSortState(containerType)`: Returns whether a container is sorting and its progress. See recipe "Sort the first bag page and wait for it".
 - `Inventory.Sort(containerType)`: Starts sorting one physical container. See recipe "Sort the first bag page and wait for it".
-- `Inventory.MoveItem(sourceType, sourceSlot, destinationType, destinationSlot)`: Requests a move between native slots, sent to the server as the game's own drag does; the game performs its own operation checks. See recipe "Move a stack into the saddlebags".
+- `Inventory.MoveItem(sourceType, sourceSlot, destinationType, destinationSlot, quantity)`: Requests a move between native slots, sent to the server as the game's own drag does; the game performs its own operation checks. See recipe "Move a stack into the saddlebags".
+- `Inventory.FindRemembered(itemId, hq)`: Which of the remembered storages hold an item. See recipe "Find an item in the saddlebags, the dresser and with the retainers".
+- `Inventory.GetFreeCompanyChest()`: The open Free Company chest. See recipe "Use the Free Company chest".
+- `Inventory.GetFreeCompanyChestHistory()`: The open history of the Free Company chest (FreeCompanyChestLog; GameGUI.OpenFreeCompanyChestHistory), newest first, at most 100 moves. See recipe "Read the Free Company chest's history".
+- `Inventory.DepositFreeCompanyChestGil(gil)`: Puts gil into the open Free Company chest. See recipe "Use the Free Company chest".
 - `Inventory.OpenSaddlebags()`: Opens the saddlebag window (InventoryBuddy) as the Chocobo Saddlebag main command does; the game then loads the contents. See recipe "Move a stack into the saddlebags".
 - `Inventory.GetDisposals()`: The stacks in the bags and the armoury chest (not soul crystals) the active profile's Inventory settings (Profile.Inventory) sell or keep for the saddlebags (Sell, Store), in container order. See recipe "See what the Inventory settings would sell".
 - `Inventory.FindDisposal(reserved, container)`: The next carried stack the Inventory settings sell, skipping items a caller still needs and crafting materials only kept for the saddlebags (Sell false). See recipe "Mark an item to keep, or sell one stack once".
@@ -656,4 +776,7 @@ query:SetContainers(InventoryGroup.PlayerBags,
 
 ## No example yet
 
+- `Inventory.GetWeeklyTomestones()`: The tomestone with a weekly limit.
+- `Inventory.GetRememberedStorages()`: What the game's item search knows of the saddlebags, the glamour dresser and the retainers.
+- `Inventory.WithdrawFreeCompanyChestGil(gil)`: Takes gil out of the open Free Company chest.
 - `Inventory.FindPotion(classJobId, keep)`: The medicine in the bags that raises a combat job's main attribute (ClassJob.PrimaryStat) most, by its cap (the HQ cap for an HQ stack): a tincture or gemdraught. (Needs API-Lib)

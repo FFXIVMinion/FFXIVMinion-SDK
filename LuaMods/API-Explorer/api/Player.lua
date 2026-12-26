@@ -74,6 +74,7 @@ local generalReaders = {
 }
 local jobReaders = {
     { "GetHighestClassJobLevel", "integer?", "Highest attained ClassJob level.", "level" },
+    { "GetRestedExp", "integer?", "Rested bonus left, as experience of the current job's level.", "experience" },
 }
 local autoReaders = { general = generalReaders, jobs = jobReaders }
 
@@ -96,6 +97,8 @@ local inputSpecs = {
     GetClassJobLevel = { 0, 255, 1, "classJobId", "ClassJob row ID; nil is your current job.", "integer?", "level", true },
     GetDesynthesisLevel = { 0, 255, 8, "classJobId", "Crafting ClassJob row ID.", "number?", "level" },
     GetAttribute = { 1, 65535, 1, "baseParamRowId", "BaseParam row ID.", "integer?", "value" },
+    HasFreeCompanyPermission = { 0, 255, 72, "permissionId", "FCAuthority row ID; 72 is Voyage Deployment/Recall.", "boolean?", "allowed" },
+    ExecuteFreeCompanyAction = { 1, 65535, 31, "actionId", "CompanyAction row ID the company has stored." },
 }
 local jobInputs = { "GetClassJobExp", "GetClassJobNeededExp", "GetClassJobLevel", "GetDesynthesisLevel" }
 local statInputs = { "GetAttribute" }
@@ -105,6 +108,7 @@ local inputSummaries = {
     GetClassJobLevel = "Level of a job, or of your current job; 0 when the job has no slot. synced: the synced level.",
     GetDesynthesisLevel = "Desynthesis level for a crafting ClassJob; nil for other jobs.",
     GetAttribute = "Current BaseParam value.",
+    HasFreeCompanyPermission = "Whether your rank in the Free Company has a permission.",
 }
 -- Extra optional parameters shown in a reader's signature.
 local extraParameters = { GetClassJobLevel = ", synced?: boolean" }
@@ -147,18 +151,29 @@ local companion = add("companion", "GetCompanion",
 
 local freeCompanyFields = {
     { "Id", "string", "Free Company ID as decimal digits." },
-    { "Name", "string", "Free Company name." },
+    { "Name", "string", "Free Company name; empty for a long one until RequestFreeCompany was answered." },
+    { "Tag", "string", "Company tag; nil until RequestFreeCompany was answered." },
+    { "Credits", "integer", "Company credits; nil until RequestFreeCompany was answered." },
+    { "Reputation", "integer", "Standing with its Grand Company, 0 to 8; nil until RequestFreeCompany was answered." },
+    { "OwnRankId", "integer", "Your rank in the company; 0 is the master." },
+    { "OwnRankName", "string", "Name of your rank." },
     { "MasterName", "string", "Character name of the company master." },
     { "GrandCompany", "integer", "Allied Grand Company ID." },
     { "Rank", "integer", "Free Company rank." },
-    { "OnlineMembers", "integer", "Members online; opening the Free Company window refreshes it." },
-    { "TotalMembers", "integer", "Members; opening the Free Company window refreshes it." },
+    { "OnlineMembers", "integer", "Members online; RequestFreeCompany refreshes it." },
+    { "TotalMembers", "integer", "Members; RequestFreeCompany refreshes it." },
     { "HasEstate", "boolean", "The company owns an estate." },
+    { "Estate", "table", "TerritoryId, Ward and Plot of the estate; nil without one." },
 }
 local freeCompany = add("general", "GetFreeCompany",
     "Player.GetFreeCompany(): Api.FreeCompany?",
     "Your Free Company as a new table, or nil without one.", nil,
     { row("company", "Api.FreeCompany?") }, { live = true })
+addInputs("general", { "HasFreeCompanyPermission" })
+add("general", "GetFreeCompanyActions",
+    "Player.GetFreeCompanyActions(): Api.FreeCompanyActions?",
+    "Your Free Company's running actions with their time left, and its stored ones.", nil,
+    { row("actions", "Api.FreeCompanyActions?", "Active: { Id, TimeLeft seconds }[]; Stored: CompanyAction row IDs. Nil without a company and until RequestFreeCompanyActions was answered.") })
 
 -- The snapshot readers' fields, shown below their function.
 local function addFields(member, idPrefix, livePrefix, fields)
@@ -178,6 +193,41 @@ addFields(companion, "Player.Companion.", "player.companion.", companionFields)
 addFields(freeCompany, "Player.FreeCompany.", "player.freeCompany.", freeCompanyFields)
 
 group.members[#group.members + 1] = {
+    tab = "general", id = "Player.GetPvPProfile", name = "GetPvPProfile", kind = "function",
+    signature = "Player.GetPvPProfile(): Api.PvPProfile?",
+    summary = "PvP rank, series level and match counts as a new table. API-Lib.",
+    returns = { row("profile", "Api.PvPProfile?", "Nil until the server sent it.") },
+    action = "pvpProfile",
+}
+group.members[#group.members + 1] = {
+    tab = "companion", id = "Player.GetCompanionDetails", name = "GetCompanionDetails", kind = "function",
+    signature = "Player.GetCompanionDetails(): Api.Player.CompanionDetails?",
+    summary = "Name, rank, skills, barding and plumage of the companion, summoned or not.",
+    returns = { row("details", "Api.Player.CompanionDetails?", "New table; nil without a companion.") },
+    action = "companionDetails",
+}
+group.members[#group.members + 1] = {
+    tab = "general", id = "Player.GetResetTimes", name = "GetResetTimes", kind = "function",
+    signature = "Player.GetResetTimes(): Api.ResetTimes?",
+    summary = "When the next treasure map may be gathered and the challenge log resets.",
+    returns = { row("times", "Api.ResetTimes?", "MapAllowance and ChallengeLog in Unix seconds; nil until RequestResetTimes was answered.") },
+    action = "resetTimes",
+}
+group.members[#group.members + 1] = {
+    tab = "general", id = "Player.GetDomanEnclave", name = "GetDomanEnclave", kind = "function",
+    signature = "Player.GetDomanEnclave(): Api.DomanEnclave?",
+    summary = "The weekly donations of the Doman Enclave.",
+    returns = { row("enclave", "Api.DomanEnclave?", "Donated, Allowance, PricePercent, IsAcceptingDonations; nil until the server sent it, in the enclave.") },
+    action = "domanEnclave",
+}
+group.members[#group.members + 1] = {
+    tab = "general", id = "Player.GetSquadron", name = "GetSquadron", kind = "function",
+    signature = "Player.GetSquadron(): Api.Squadron?",
+    summary = "The Adventurer Squadron: rank, training bonuses and members.",
+    returns = { row("squadron", "Api.Squadron?", "ProgressId, Physical, Mental, Tactical, Members; nil until the server sent it, in the barracks.") },
+    action = "squadron",
+}
+group.members[#group.members + 1] = {
     tab = "conditions", id = "Player.HasCondition", name = "HasCondition", kind = "function",
     signature = "Player.HasCondition(name: Api.PlayerConditionName): boolean?",
     summary = "One named local-player condition flag.",
@@ -187,6 +237,45 @@ group.members[#group.members + 1] = {
     action = "hasCondition",
 }
 
+add("commands", "RequestFreeCompany",
+    "Player.RequestFreeCompany(): boolean, string",
+    "Ask the server for your Free Company's tag, credits and reputation.", nil,
+    { row("submitted", "boolean", "Request sent."),
+      row("status", "string", "Submitted, Pending within one second of the last request, Unavailable without a company or NativeFault.") },
+    { sideEffect = "Sends one request.", command = true })
+add("commands", "RequestResetTimes",
+    "Player.RequestResetTimes(): boolean, string",
+    "Ask the server for your map allowance and challenge log times.", nil,
+    { row("submitted", "boolean", "Request sent."),
+      row("status", "string", "Submitted, Pending within one second of the last request, Unavailable or NativeFault.") },
+    { sideEffect = "Sends one request.", command = true })
+add("commands", "RequestFreeCompanyActions",
+    "Player.RequestFreeCompanyActions(): boolean, string",
+    "Ask the server for your Free Company's running and stored actions.", nil,
+    { row("submitted", "boolean", "Request sent."),
+      row("status", "string", "Submitted, Pending within one second of the last request, Unavailable without a company or NativeFault.") },
+    { sideEffect = "Sends one request.", command = true })
+add("commands", "ExecuteFreeCompanyAction",
+    "Player.ExecuteFreeCompanyAction(actionId: integer): boolean, string",
+    "Start a stored action of your Free Company. Not checked in the game yet.",
+    { row("actionId", "integer", "CompanyAction row ID from GetFreeCompanyActions().Stored.") },
+    { row("submitted", "boolean", "Request sent."),
+      row("status", "string", "Submitted, Pending within one second of the last request, Unavailable when the last list does not hold it, or NativeFault.") },
+    { sideEffect = "Uses up a stored action of the company.", command = true })
+add("commands", "LearnCompanionSkill",
+    "Player.LearnCompanionSkill(skill: integer): boolean, string",
+    "Learn the next level of a companion skill.",
+    { row("skill", "integer", "CompanionSkill.") },
+    { row("submitted", "boolean", "Request sent."),
+      row("status", "string", "Submitted, Rejected (at level 10 or too few skill points), Unavailable or NativeFault.") },
+    { sideEffect = "Spends skill points.", command = true })
+add("commands", "SetCompanionBarding",
+    "Player.SetCompanionBarding(slot: integer, bardingId: integer): boolean, string",
+    "Put an unlocked barding on the companion; 0 takes the slot's barding off.",
+    { row("slot", "integer", "CompanionBardingSlot."), row("bardingId", "integer", "BuddyEquip row ID, or 0.") },
+    { row("submitted", "boolean", "Request sent."),
+      row("status", "string", "Submitted, Rejected (not unlocked or not for this slot), Unavailable or NativeFault.") },
+    { sideEffect = "Changes the companion's barding.", command = true })
 add("commands", "EquipRecommendedGear",
     "Player.EquipRecommendedGear(): boolean, string",
     "Start the recommended gear calculation.", nil,
@@ -239,6 +328,24 @@ addGearset("Equip", "Gearsets.Equip(gearset: integer): boolean, string, integer?
 addGearset("Update", "Gearsets.Update(gearset: integer): boolean, string, integer?",
     "Save equipped items to the selected gearset.", gearsetNumberInput, gearsetCommandResult,
     "gearsetUpdate", nil, "Overwrites saved gearset items.")
+local gearsetChangeResult = {
+    row("submitted", "boolean", "The game made the change."),
+    row("status", "string", "Submitted, Rejected while the game is busy, Unavailable for an empty slot, or NativeFault."),
+}
+addGearset("Create", "Gearsets.Create(): boolean, string, integer?",
+    "Save the worn gear as a new gearset.", nil,
+    { gearsetChangeResult[1], row("status", "string", "Submitted, Unavailable without a free slot, or NativeFault."), row("gearset", "integer?", "Its number.") },
+    "gearsetCreate", nil, "Adds a gearset.")
+addGearset("Delete", "Gearsets.Delete(gearset: integer): boolean, string",
+    "Delete a gearset and its hotbar slots. The gear stays.", gearsetNumberInput, gearsetChangeResult, "gearsetDelete", nil, "Deletes the gearset.")
+addGearset("Rename", "Gearsets.Rename(gearset: integer, name: string): boolean, string",
+    "Rename a gearset.", { gearsetNumberInput[1], row("name", "string", "1 to 15 characters.") }, gearsetChangeResult, "gearsetRename", nil, "Renames the gearset.")
+addGearset("Move", "Gearsets.Move(gearset: integer, to: integer): boolean, string",
+    "Change a gearset's number; a gearset with that number takes the old one.",
+    { gearsetNumberInput[1], row("to", "integer", "New number, 1 to Gearsets.Capacity.") }, gearsetChangeResult, "gearsetMove", nil, "Renumbers gearsets.")
+addGearset("SetGlamourPlate", "Gearsets.SetGlamourPlate(gearset: integer, plate: integer): boolean, string",
+    "Link a glamour plate, which Equip then applies.",
+    { gearsetNumberInput[1], row("plate", "integer", "1 to 20, or 0 for none.") }, gearsetChangeResult, "gearsetSetGlamourPlate", nil, "Changes the gearset's plate.")
 
 local gearset = {
     tab = "gearsets", id = "Gearset", name = "Gearset", kind = "handle",
@@ -251,6 +358,7 @@ for _, field in ipairs({
     { "Name", "string?", "Gearset name." },
     { "ClassJobId", "integer?", "ClassJob row ID." },
     { "ItemLevel", "integer?", "Saved item level." },
+    { "GlamourPlate", "integer?", "Linked glamour plate, 0 for none." },
 }) do
     gearset.children[#gearset.children + 1] = {
         id = "Gearset." .. field[1], name = field[1],
@@ -307,6 +415,11 @@ function PlayerApiExplorer.Create(app, state)
     state.dataAvailable = GameData.IsInitialized()
     state.gearsetNumber = 1
     state.gearsetSlot = 1
+    state.gearsetTarget = 1
+    state.gearsetPlate = 0
+    state.companionSlot = 0
+    state.companionBardingId = 0
+    state.gearsetName = "Gearset"
     state.gearsetList = nil
     state.gearsetLabels = {}
     state.gearsetNote = ""
@@ -325,6 +438,21 @@ function PlayerApiExplorer.Apply(app, state, pending)
         state.gearsetNumber = math.max(1, math.min(Gearsets.Capacity, pending.gearsetNumber))
         state.gearsetNumberChanged = true
         state.nextRefreshAt = 0
+    end
+    if pending.gearsetTarget ~= nil then
+        state.gearsetTarget = math.max(1, math.min(Gearsets.Capacity, pending.gearsetTarget))
+    end
+    if pending.companionSlot ~= nil then
+        state.companionSlot = math.max(0, math.min(2, pending.companionSlot))
+    end
+    if pending.companionBardingId ~= nil then
+        state.companionBardingId = math.max(0, math.min(255, pending.companionBardingId))
+    end
+    if pending.gearsetPlate ~= nil then
+        state.gearsetPlate = math.max(0, math.min(20, pending.gearsetPlate))
+    end
+    if pending.gearsetName ~= nil then
+        state.gearsetName = pending.gearsetName
     end
     if pending.gearsetSlot ~= nil then
         state.gearsetSlot = math.max(1, math.min(Gearsets.ItemCount, pending.gearsetSlot))
@@ -393,6 +521,10 @@ local function freeCompanyText(company)
     return company and display(company.Name) .. ", rank " .. display(company.Rank) or "nil"
 end
 
+local function estateText(estate)
+    return estate and string.format("territory %d, ward %d, plot %d", estate.TerritoryId, estate.Ward, estate.Plot) or nil
+end
+
 -- Readers that return one table: its fields, live key prefix and live text.
 local snapshotReaders = {
     GetCompanion = { fields = companionFields, livePrefix = "player.companion.", text = companionText },
@@ -407,6 +539,9 @@ local function refreshSnapshot(app, method)
         local value = nil
         if ok and snapshot then
             value = snapshot[spec[1]]
+        end
+        if spec[1] == "Estate" then
+            value = estateText(value)
         end
         app.live[reader.livePrefix .. spec[1]] = display(value)
     end
@@ -469,7 +604,7 @@ local function gearsetItemText(app, state, gearset)
         "  Encoded=" .. tostring(encodedId)
 end
 
-local gearsetFieldNames = { "Index", "Name", "ClassJobId", "ItemLevel" }
+local gearsetFieldNames = { "Index", "Name", "ClassJobId", "ItemLevel", "GlamourPlate" }
 
 local function refreshGearsets(app, state, now)
     app.live["gearsets.Capacity"] = tostring(Gearsets.Capacity)
@@ -544,6 +679,59 @@ function PlayerApiExplorer.Refresh(app, state)
     end
 end
 
+-- The named fields of a record, one row each.
+local companionDetailFields = {
+    "Name", "Rank", "Stars", "CurrentXP", "SkillPoints", "DefenderLevel", "AttackerLevel", "HealerLevel",
+    "HeadBardingId", "BodyBardingId", "LegsBardingId", "StainId",
+}
+local function fieldsResult(app, action, record, fields)
+    if not record then
+        return app:ReturnsResult("Player", action, nil)
+    end
+    local result = App.TableResult({ "Field", "Value" })
+    for _, field in ipairs(fields) do
+        App.AddRow(result, field, record[field])
+    end
+    return result
+end
+
+-- The PvP profile as one row per field, "Frontline.Matches" for the match counts.
+local function pvpProfileResult(app, profile)
+    if not profile then
+        return app:ReturnsResult("Player", "pvpProfile", nil)
+    end
+    local result, rows = App.TableResult({ "Field", "Value" }), {}
+    for key, value in pairs(profile) do
+        if type(value) == "table" then
+            for name, count in pairs(value) do
+                rows[#rows + 1] = { key .. "." .. name, count }
+            end
+        else
+            rows[#rows + 1] = { key, value }
+        end
+    end
+    table.sort(rows, function(left, right) return left[1] < right[1] end)
+    for _, entry in ipairs(rows) do
+        App.AddRow(result, entry[1], entry[2])
+    end
+    return result
+end
+
+-- The company's running and stored actions, one row each.
+local function companyActionsResult(app, state, actions)
+    if not actions then
+        return app:ReturnsResult("Player", "GetFreeCompanyActions", nil)
+    end
+    local result = App.TableResult({ "Action", "State" })
+    for _, active in ipairs(actions.Active) do
+        App.AddRow(result, namedRow(app, state, "CompanyAction", active.Id), string.format("running, %d s left", active.TimeLeft))
+    end
+    for _, actionId in ipairs(actions.Stored) do
+        App.AddRow(result, namedRow(app, state, "CompanyAction", actionId), "stored")
+    end
+    return result
+end
+
 -- A gearset handle as one row per property.
 local function gearsetResult(app, state, gearset)
     if not gearset then
@@ -560,12 +748,24 @@ local function gearsetResult(app, state, gearset)
     return result
 end
 
+local function reloadGearsets(state)
+    state.gearsetList = nil
+    state.gearsetLabels = {}
+    state.nextGearsetListAt = 0
+    state.nextRefreshAt = 0
+end
+
+local gearsetChanges = {
+    gearsetCreate = { name = "Create", arguments = function() end },
+    gearsetDelete = { name = "Delete", arguments = function(state) return state.gearsetNumber end },
+    gearsetRename = { name = "Rename", arguments = function(state) return state.gearsetNumber, state.gearsetName end },
+    gearsetMove = { name = "Move", arguments = function(state) return state.gearsetNumber, state.gearsetTarget end },
+    gearsetSetGlamourPlate = { name = "SetGlamourPlate", arguments = function(state) return state.gearsetNumber, state.gearsetPlate end },
+}
+
 function PlayerApiExplorer.Execute(app, state, action)
     if action == "gearsetList" then
-        state.gearsetList = nil
-        state.gearsetLabels = {}
-        state.nextGearsetListAt = 0
-        state.nextRefreshAt = 0
+        reloadGearsets(state)
         loadGearsetList(app, state)
         return
     end
@@ -584,10 +784,14 @@ function PlayerApiExplorer.Execute(app, state, action)
         local ok, submitted, status, code = app:CheckedCall("Player", "Gearsets." .. methodName,
             Gearsets[methodName], state.gearsetNumber)
         state.lastResult = ok and app:ReturnsResult("Player", action, submitted, status, code) or App.FormatResult(submitted)
-        state.gearsetList = nil
-        state.gearsetLabels = {}
-        state.nextGearsetListAt = 0
-        state.nextRefreshAt = 0
+        reloadGearsets(state)
+        return
+    end
+    if gearsetChanges[action] then
+        local change = gearsetChanges[action]
+        local ok, submitted, status, number = app:CheckedCall("Player", "Gearsets." .. change.name, Gearsets[change.name], change.arguments(state))
+        state.lastResult = ok and app:ReturnsResult("Player", action, submitted, status, number) or App.FormatResult(submitted)
+        reloadGearsets(state)
         return
     end
     if action == "gearsetItem" then
@@ -615,6 +819,16 @@ function PlayerApiExplorer.Execute(app, state, action)
         state.lastResult = ok and app:ReturnsResult("Player", action, value) or App.FormatResult(value)
         return
     end
+    if action == "GetFreeCompanyActions" then
+        local ok, actions = app:CheckedCall("Player", "Player.GetFreeCompanyActions", Player.GetFreeCompanyActions)
+        state.lastResult = ok and companyActionsResult(app, state, actions) or App.FormatResult(actions)
+        return
+    end
+    if action == "ExecuteFreeCompanyAction" then
+        local ok, submitted, status = app:CheckedCall("Player", "Player.ExecuteFreeCompanyAction", Player.ExecuteFreeCompanyAction, state[inputKey(action)])
+        state.lastResult = ok and app:ReturnsResult("Player", action, submitted, status) or App.FormatResult(submitted)
+        return
+    end
     if inputSpecs[action] then
         local ok, value
         if action == "GetClassJobLevel" then
@@ -634,10 +848,48 @@ function PlayerApiExplorer.Execute(app, state, action)
         else
             local result = App.TableResult({ "Field", "Value" })
             for _, spec in ipairs(snapshotReaders[action].fields) do
-                App.AddRow(result, spec[1], snapshot[spec[1]])
+                local value = snapshot[spec[1]]
+                App.AddRow(result, spec[1], spec[1] == "Estate" and estateText(value) or value)
             end
             state.lastResult = result
         end
+        return
+    end
+    if action == "pvpProfile" then
+        local ok, profile = app:CheckedCall("Player", "Player.GetPvPProfile", Player.GetPvPProfile)
+        state.lastResult = ok and pvpProfileResult(app, profile) or App.FormatResult(profile)
+        return
+    end
+    if action == "companionDetails" then
+        local ok, details = app:CheckedCall("Player", "Player.GetCompanionDetails", Player.GetCompanionDetails)
+        state.lastResult = ok and fieldsResult(app, action, details, companionDetailFields) or App.FormatResult(details)
+        return
+    end
+    if action == "LearnCompanionSkill" or action == "SetCompanionBarding" then
+        local value = action == "SetCompanionBarding" and state.companionBardingId or nil
+        local ok, submitted, status = app:CheckedCall("Player", "Player." .. action, Player[action], state.companionSlot, value)
+        state.lastResult = ok and app:ReturnsResult("Player", action, submitted, status) or App.FormatResult(submitted)
+        return
+    end
+    if action == "resetTimes" then
+        local ok, times = app:CheckedCall("Player", "Player.GetResetTimes", Player.GetResetTimes)
+        state.lastResult = ok and fieldsResult(app, "resetTimes", times, { "MapAllowance", "ChallengeLog" }) or App.FormatResult(times)
+        return
+    end
+    if action == "domanEnclave" then
+        local ok, enclave = app:CheckedCall("Player", "Player.GetDomanEnclave", Player.GetDomanEnclave)
+        state.lastResult = ok and fieldsResult(app, "domanEnclave", enclave, { "Donated", "Allowance", "PricePercent", "IsAcceptingDonations" })
+            or App.FormatResult(enclave)
+        return
+    end
+    if action == "squadron" then
+        local ok, squadron = app:CheckedCall("Player", "Player.GetSquadron", Player.GetSquadron)
+        local result = ok and fieldsResult(app, "squadron", squadron, { "ProgressId", "Physical", "Mental", "Tactical" }) or App.FormatResult(squadron)
+        for _, member in ipairs(ok and squadron and squadron.Members or {}) do
+            App.AddRow(result, "Member " .. member.NpcId, string.format("job %d, level %d, %d exp%s%s", member.ClassJobId, member.Level, member.Experience,
+                member.IsOnMission and ", on mission" or "", member.IsInTraining and ", in training" or ""))
+        end
+        state.lastResult = result
         return
     end
     if Player[action] then
@@ -666,9 +918,18 @@ group.subjectNote = "gearsetNote"
 
 local gearsetInput = { { key = "gearsetNumber", label = "gearset", type = "int", tooltip = "1 to Gearsets.Capacity" } }
 group.inputs = {
+    LearnCompanionSkill = { { key = "companionSlot", label = "skill", type = "int", tooltip = "CompanionSkill: 0 Defender, 1 Attacker, 2 Healer" } },
+    SetCompanionBarding = {
+        { key = "companionSlot", label = "slot", type = "int", tooltip = "CompanionBardingSlot: 0 Head, 1 Body, 2 Legs" },
+        { key = "companionBardingId", label = "bardingId", type = "int", tooltip = "BuddyEquip row ID, 0 for none" },
+    },
     gearsetGet = gearsetInput,
     gearsetEquip = gearsetInput,
     gearsetUpdate = gearsetInput,
+    gearsetDelete = gearsetInput,
+    gearsetRename = { gearsetInput[1], { key = "gearsetName", label = "name", type = "text" } },
+    gearsetMove = { gearsetInput[1], { key = "gearsetTarget", label = "to", type = "int", tooltip = "1 to Gearsets.Capacity" } },
+    gearsetSetGlamourPlate = { gearsetInput[1], { key = "gearsetPlate", label = "plate", type = "int", tooltip = "1 to 20, 0 for none" } },
     gearsetItem = { { key = "gearsetSlot", label = "position", type = "int", tooltip = "1 (main hand) to Gearsets.ItemCount" } },
     hasCondition = { { key = "conditionIndex", label = "name", type = "choice", options = conditionNames } },
     GetGrandCompanyRank = { { key = "companyIndex", label = "grandCompanyId", type = "choice", options = companyLabels,

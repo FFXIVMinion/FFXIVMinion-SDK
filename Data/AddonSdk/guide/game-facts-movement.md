@@ -33,6 +33,10 @@ Observed: 2026-10-18 to 2026-12-11, game 7.57 to 7.58 (Global). Facts may change
   moves, dismount and side jumps. The spot is avoided next time. Do not
   retry the same route at once.
 
+- A housing plot is not on the mesh: every plot has its own house and garden.
+  From the ward's street or the estate teleport, find the last yalms to the
+  door with `World.Raycast` and walk them with `Movement.MoveTo`.
+
 ## Ground movement
 
 - `Movement.MoveTo` on the ground ends exactly on the point, on foot and

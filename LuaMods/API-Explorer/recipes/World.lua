@@ -39,6 +39,74 @@ log(string.format("Weather %s (computed %s); next: %s", tostring(World.GetWeathe
     tostring(World.GetWeatherAt(territoryId, now)), table.concat(forecast, ", ")))]],
     },
     {
+        id = "Housing",
+        title = "Tell the house you are in",
+        summary = "The ward, plot and room, and whether it is your Free Company's estate or its workshop.",
+        uses = { "World.GetHousing", "Player.GetFreeCompany" },
+        safe = true,
+        needs = "character",
+        expect = "^Housing: ",
+        example = [[
+local housing = World.GetHousing() -- nil outside housing areas
+local company = Player.GetFreeCompany()
+local estate = company and company.Estate -- nil without one
+local own = housing and estate and housing.TerritoryId == estate.TerritoryId and housing.Ward == estate.Ward
+    and housing.Plot == estate.Plot or false
+log("Housing: " .. (housing and string.format("ward %d, plot %d, room %d, workshop %s, own company's estate %s",
+    housing.Ward, housing.Plot, housing.Room, tostring(housing.IsInWorkshop), tostring(own)) or "not in a housing area"))]],
+    },
+    {
+        id = "GardenBeds",
+        title = "Read the garden beds",
+        summary = "The planted beds around you in a housing ward: plot, patch, bed, crop, and whether they are ready or need tending.",
+        uses = { "World.GetGardenBeds" },
+        safe = true,
+        needs = "character",
+        expect = "^Garden",
+        example = [[
+local RIPE = 4 -- the last growth stage
+local beds = World.GetGardenBeds() -- nil outside a housing ward
+if not beds then
+    log("Garden beds: not in a housing ward")
+    return
+end
+log(string.format("Garden beds: %d around", #beds))
+for _, bed in ipairs(beds) do
+    if bed.SeedId ~= 0 then
+        local crop = GameData.GetCachedRow("GardeningSeed", bed.SeedId).Item
+        log(string.format("Plot %d, patch %d, bed %d: %s, %s", bed.Plot, bed.Patch, bed.Bed, tostring(Items.GetItemName(crop)),
+            bed.NeedsTending and "needs tending" or bed.Stage == RIPE and "ready to be harvested" or "growing, stage " .. bed.Stage))
+    end
+end]],
+    },
+    {
+        id = "Furniture",
+        title = "List the placed furniture",
+        summary = "Counts the furnishings of the house, or of the plot you stand on, by item.",
+        uses = { "World.GetFurniture", "World.GetHousing" },
+        safe = true,
+        needs = "character",
+        expect = "^Furniture",
+        example = [[
+local housing = World.GetHousing()
+local plot = housing and housing.Plot > 0 and housing.Plot or nil -- 0 on the street
+local furniture = World.GetFurniture(plot)
+if not furniture then
+    log("Furniture: not in a housing area")
+    return
+end
+local count = {}
+for _, entry in ipairs(furniture) do
+    local sheet = entry.IsIndoor and "HousingFurniture" or "HousingYardObject"
+    local itemId = GameData.GetCachedRow(sheet, entry.FurnitureId).Item
+    count[itemId] = (count[itemId] or 0) + 1
+end
+log(string.format("Furniture: %d placed", #furniture))
+for itemId, number in pairs(count) do
+    log(string.format("%d x %s", number, tostring(Items.GetItemName(itemId))))
+end]],
+    },
+    {
         id = "Fates",
         title = "List the active FATEs",
         summary = "Each FATE with state, progress, position, radius and time left, and the one you are in with its level sync.",
@@ -198,6 +266,96 @@ else
 end
 local territoryId = World.GetContext().TerritoryTypeId
 log(string.format("Aether currents in territory %d: %d", territoryId, #World.GetAetherCurrents(territoryId)))]],
+    },
+    {
+        id = "SharedFateRanks",
+        title = "List the Shared FATE ranks",
+        summary = "Lists the zones whose Shared FATE rank can still rise and asks the server for fresh values.",
+        uses = { "World.GetSharedFates", "World.RequestSharedFates", "World.GetTerritoryName" },
+        safe = true,
+        expect = "^Shared FATEs: ",
+        example = [[
+-- Nil until the Shared FATE window was opened once after login:
+-- GameGUI.RunMainCommand(84) opens it, GameGUI.CloseSharedFates() closes it.
+local fates = World.GetSharedFates()
+if not fates then
+    log("Shared FATEs: not loaded")
+else
+    local open = {}
+    for _, fate in ipairs(fates) do
+        if not fate.IsMaxRank then
+            open[#open + 1] = string.format("%s rank %d, %d of %d", World.GetTerritoryName(fate.TerritoryId),
+                fate.Rank, fate.Completed, fate.Needed)
+        end
+    end
+    log(string.format("Shared FATEs: %d of %d zones open. %s", #open, #fates, open[1] or ""))
+    World.RequestSharedFates() -- the new values arrive about a second later
+end]],
+    },
+    {
+        id = "FreePlots",
+        title = "Look for free plots in every ward",
+        summary = "A step function that goes through a residential district's ward list and collects the plots without an owner.",
+        uses = { "GameGUI.SelectWard", "World.GetSelectedWard", "GameGUI.CloseWardList" },
+        example = [[
+-- With the ward list open: a city aetheryte's "Residential District Aethernet",
+-- then the choice to go to a specified ward.
+local WARDS = 30
+local ward, askedAt = 0, nil
+local free = {} -- [ward] = plot numbers
+
+-- Call it on every update. Returns the finished table, else nil.
+local function ScanWards()
+    if askedAt and MonotonicNow() - askedAt < 1000 then
+        return nil -- the ward's plots follow the server's answer
+    end
+    if askedAt then
+        local shown = World.GetSelectedWard()
+        if not shown then
+            return free -- the list was closed
+        end
+        if shown.Ward == ward and #shown.FreePlots > 0 then
+            free[ward] = shown.FreePlots
+        end
+    end
+    if ward == WARDS then
+        GameGUI.CloseWardList()
+        return free
+    end
+    ward, askedAt = ward + 1, MonotonicNow()
+    GameGUI.SelectWard(ward)
+    return nil
+end]],
+    },
+    {
+        id = "ReadPlacard",
+        title = "Read a plot's placard",
+        summary = "Price, buyers and lottery of the placard you have open, and the size of the plot.",
+        uses = { "World.GetPlacard", "World.GetTerritoryName", "World.GetServerTime", "GameData.GetCachedRow" },
+        safe = true,
+        needs = "character",
+        expect = "^Placard: ",
+        example = [[
+-- HousingLandSet row of each district, by its TerritoryType row.
+local LAND_SETS = { [339] = 0, [340] = 1, [341] = 2, [641] = 3, [979] = 4 }
+local SIZES = { [0] = "small", [1] = "medium", [2] = "large" }
+
+local placard = World.GetPlacard()
+if not placard then
+    log("Placard: none open")
+    return
+end
+local landSet = GameData.GetCachedRow("HousingLandSet", LAND_SETS[placard.TerritoryId])
+local sizeId = landSet and landSet[string.format("LandSet[%d].PlotSize", placard.Plot - 1)]
+local text = string.format("Placard: %s, ward %d, plot %d (%s)", World.GetTerritoryName(placard.TerritoryId),
+    placard.Ward, placard.Plot, SIZES[sizeId] or "?")
+local sale = placard.Sale
+if not sale then
+    log(text .. " has an owner")
+    return
+end
+log(string.format("%s, %d gil, buyers %s, lottery %s with %d entries, %.1f hours left, own entry %s", text, sale.Price,
+    sale.Buyers, sale.Phase, sale.Entries, math.max(0, sale.PhaseEnds - (World.GetServerTime() or 0)) / 3600, sale.OwnEntry))]],
     },
 })
 end

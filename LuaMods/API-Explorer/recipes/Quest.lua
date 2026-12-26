@@ -470,6 +470,29 @@ if book then
 end]],
     },
     {
+        id = "FashionReport",
+        title = "Read the week's Fashion Report",
+        summary = "A function that returns the hints per gear slot, asking the server first when it was not asked since login.",
+        uses = { "Quest.GetFashionReport", "GameGUI.OpenFashionReport" },
+        example = [[
+local asked = false
+-- Call it every update until it returns the hints; the Fashion Report window opens once.
+local function FashionHints()
+    local report = Quest.GetFashionReport()
+    if not report then
+        if not asked then
+            asked = GameGUI.OpenFashionReport()
+        end
+        return nil
+    end
+    local hints = {}
+    for _, slot in ipairs(report.Slots) do
+        hints[slot.Slot] = slot.Name -- Head = "Deep Freeze"
+    end
+    return hints, report.Theme, report.HighScore, report.Remaining
+end]],
+    },
+    {
         id = "TreasureMap",
         title = "Find where a treasure map's treasure is buried",
         summary = "A function that returns the zone and position of the carried deciphered map's treasure, opening the map first when the place is not known yet.",
@@ -491,6 +514,40 @@ local function TreasurePlace()
 end]],
     },
     {
+        id = "DecipherMap",
+        title = "Decipher a treasure map from the bags",
+        summary = "A function that starts deciphering the first solo map in the bags and tells what happened.",
+        uses = { "Quest.GetUndecipheredMaps", "Quest.DecipherTreasureMap" },
+        example = [[
+-- A deciphered map cannot be sold any more, so call it only when the player asked for it.
+local function DecipherSoloMap()
+    for _, map in ipairs(Quest.GetUndecipheredMaps()) do
+        if map.MaxPartySize == 1 then
+            local submitted, status = Quest.DecipherTreasureMap(map.ItemId)
+            return submitted, status -- AlreadyCarried: dig up the deciphered one first
+        end
+    end
+    return false, "NotFound"
+end]],
+    },
+    {
+        id = "TakeHuntBills",
+        title = "Take every hunt bill on offer",
+        summary = "A function that takes one offered bill per call and never replaces a carried one.",
+        uses = { "Quest.GetHuntBills", "Quest.AcceptHuntBill" },
+        example = [[
+-- Call it again after a second until it returns nil: the server answers each bill on its own.
+local function TakeNextHuntBill()
+    for _, bill in ipairs(Quest.GetHuntBills() or {}) do
+        if bill.IsUnlocked and bill.OfferedOrderId and not bill.IsTaken
+            and bill.OfferedOrderId ~= bill.TakenOrderId then -- same ID and not carried: already done
+            return bill.TypeId, Quest.AcceptHuntBill(bill.TypeId)
+        end
+    end
+    return nil
+end]],
+    },
+    {
         id = "OldCompletions",
         title = "Check legacy and Crystarium delivery quests",
         summary = "A function that tells whether a pre-2.0 legacy quest or a Crystarium delivery quest is complete.",
@@ -503,6 +560,31 @@ local function OldQuestDone(kind, id)
         return Quest.IsLegacyQuestComplete(id)
     end
     return Quest.IsCrystariumDeliveryQuestComplete(id)
+end]],
+    },
+    {
+        id = "AbandonQuest",
+        title = "Abandon a quest or a leve",
+        summary = "A function that abandons a journal entry and a check that it left the journal.",
+        uses = { "Quest.Abandon", "Quest.AbandonLeve", "Quest.IsAccepted", "Quest.FindLeve", "Player.GetBusyReason" },
+        example = [[
+-- Progress and the leve's allowance are lost, and nothing asks for confirmation.
+local function Abandon(kind, id)
+    if Player.GetBusyReason() then
+        return false, "Busy" -- the game drops the request during an event
+    end
+    if kind == "leve" then
+        return Quest.AbandonLeve(id)
+    end
+    return Quest.Abandon(id)
+end
+
+-- On an update about a second later.
+local function IsGone(kind, id)
+    if kind == "leve" then
+        return Quest.FindLeve(id) == nil
+    end
+    return not Quest.IsAccepted(id)
 end]],
     },
 })

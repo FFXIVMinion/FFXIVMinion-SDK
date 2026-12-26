@@ -12,10 +12,30 @@ Observed: 2026-11-04 to 2026-12-16, game 7.57 to 7.58 (Global). Facts may change
 - `Duty.ConfirmCommence` / `Duty.ConfirmWithdraw` answer the ready check.
   After Withdraw a `SelectYesno` asks to confirm; three withdrawals a day
   (timeouts included) block registering.
+- `Duty.InstanceContent.GetRouletteRoleInNeed` names the role a roulette pays the
+  "Adventurer in Need" reward for, without opening the Duty Finder. It changes
+  during the day.
 - "Move immediately to sealed area?" is answered by `Duty.AnswerSealedArea`,
   which answers only that question. Never answer every `SelectYesno` blindly.
 - "The duty ended before it was complete" after a death in a solo duty is the
   normal exit, not a fault.
+- Blue Mage (ClassJob 36, highest level 80) and Beastmaster (43, highest level 50)
+  are limited jobs: Duty Support, Trusts, deep dungeons and duty matchmaking
+  take neither. `ClassJob.IsLimitedJob` names them; the sheets do not hold the caps.
+- A Blue Mage spell can be cast only while it is in one of the 24 slots; unset
+  it answers use status 9301. The bot fills empty slots with learned spells and
+  never replaces one the player set.
+- A Blue Mage learns a spell by defeating an enemy that used it in that fight:
+  hit the enemy once, wait for the spell, then defeat it. The enemy's version is
+  another Action row of the same name (Bomb Toss: enemy 405, spell 11396).
+  `Unlock.IsLinkOrQuestComplete(Action.UnlockLink)` of the spell reads whether
+  it is learned. Whalaqee totems teach others: Wayward Gaheel Ja in Ul'dah hands
+  them out for free once the shop entry's achievement is earned (`Shop.GetFreeShop`,
+  then `Shop.Exchange` and `Shop.ConfirmPurchase`); using the totem teaches the spell.
+- Most Blue Mage quests also need one learned spell, and the game refuses Accept
+  without it: Blood Drain at level 10, Mind Blast at 20, Faze at 30, 1000 Needles
+  at 40, Glower at 50. The quest sheet does not say so; the quest's script text
+  does (`Quest.GetScriptText`, the row whose key ends in `_SYSTEM_100_001`).
 
 ## Routes inside a duty
 
@@ -77,6 +97,8 @@ Observed: 2026-11-04 to 2026-12-16, game 7.57 to 7.58 (Global). Facts may change
 - In Duty Support and Trust fights the NPC companions do the mechanics
   right. A non-tank that stays near a non-tank companion survives more often
   than one on hand-made spots.
+- `Player.GetCompanionDetails` reads the chocobo companion's skills and barding
+  while it is not summoned; `Player.GetCompanion` needs it out.
 - Doom (status 1769) ends only at full HP: heal that ally to 100%, not to
   90%.
 

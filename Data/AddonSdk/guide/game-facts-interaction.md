@@ -58,6 +58,10 @@ Observed: 2026-10-12 to 2026-12-18, game 7.56 to 7.58 (Global). Facts may change
 - `GameGUI.GetMenuOptions` / `GameGUI.ChooseMenuOption` drive `SelectString`
   menus; `GameGUI.SelectIconMenuOption` drives an NPC's list of quests
   (`SelectIconString`); `GameGUI.AnswerYesNo` answers `SelectYesno`.
+- `GameGUI.OpenItemMenu` opens the right-click menu of any stack without its
+  window; `GameGUI.GetItemMenu` and `GameGUI.ChooseItemMenuEntry` read and use
+  it. The game puts special entries there while a window waits for an item. Take
+  entry texts from the `Addon` sheet, so they fit every client language.
 - An NPC's quest list opens about 240 ms after the talk and sets no
   `OccupiedInEvent` condition. Code that closes "stray" windows must leave
   menus alone for some seconds after its own interaction, or it closes the
@@ -80,11 +84,83 @@ guessed set of names. Seen so far:
 | --- | --- | --- |
 | `InventoryEvent` (key item list) | Talking to a quest object that wants a key item | Use the key item on the object (`Actions.Use(ActionType.EventItem, id, object)`); the list closes once the item is used. A `Request` window beside it is a hand-in: `GameGUI.HandOverRequest`. |
 | `EventTutorial` | Tutorial pages in some quest duties | `GameGUI.CloseEventTutorial`; Close is disabled before the last page. |
+| `WKSPlanetSelect` | Drivingway in Bestways Burrow, once more than one Cosmic Exploration planet can be visited (before that the menu names Sinus Ardorum) | `CosmicExploration.ChoosePlanet`, then `GameGUI.AnswerYesNo`; `CosmicExploration.ClosePlanets` |
 | `DeepDungeonSaveData`, `DeepDungeonMenu` | Deep dungeon entry NPC | `Duty.CloseDeepDungeonSaves`, `Duty.CloseDeepDungeonMenu` |
 | `DifficultySelectYesNo` | Solo quest battle start or retry | `Duty.ProceedQuestBattle(difficulty)` |
 
+| `SubmarineExplorationMapSelect`, `AirShipExploration` | Deploying a submarine at the voyage control panel | Closing the planner returns to the map selection; close that one too. |
+
 A talk has no overall timeout in the game. An event window nobody answers
 stalls forever: same position, no new log rows across two checks is a stall.
+
+## Company workshop
+
+- The server refuses company actions your rank may not do. Check
+  `Player.HasFreeCompanyPermission` first: 72 Voyage Deployment/Recall, 73
+  Voyage Finalization, 12 company credits (FCAuthority rows). Without 72 the
+  planner still opens, with every sector unselectable.
+- `Workshop.GetSubmarines` is nil until the submarine list was opened once at
+  the voyage control panel since you entered the workshop.
+- The menu of a submarine that is underway offers its recall, and the
+  fabrication station's menu can discontinue the project. Choose options by
+  `GameGUI.GetWorkshopMenu`, never by position.
+- Vessels, credits and materials belong to the company's members.
+
+## Free Company actions, garden and wheels
+
+- Permissions (FCAuthority rows): 13 starts company actions, 14 discards them,
+  55 plants, 56 harvests, 57 removes crops, 60 uses the aetherial wheel stand.
+- `Player.GetFreeCompanyActions` holds the server's last answer. Ask again with
+  `Player.RequestFreeCompanyActions` after someone started one.
+- A garden bed is an event object without a name; read the beds with
+  `World.GetGardenBeds`. Interacting opens a Talk about the plant, then on your
+  own estate the menu (`GameGUI.GetGardenBedMenu`); on another estate the Talk
+  is all. Stage 4 is ready to be harvested.
+- An empty bed's Plant option opens the planting window only while the bags hold
+  a seed and soil (Items with `FilterGroup` 20 and 21); without them the game
+  answers with an error. `GardeningSeed.Item` is the crop, not the seed: a seed's
+  `Item.AdditionalData` is its `GardeningSeed` row.
+- A planted bed offers Fertilize, Tend, Remove and Exit. Tending has no window or
+  question. Fertilize only opens the inventory to pick from: choose the
+  fertilizer's "Fertilize" entry (`Addon` 6423) in its item menu. Without
+  fertilizer in the bags, or soon after the last one, the game answers with an
+  error and the entry is not there.
+- Furnishings are not entities, only the usable ones (`ObjectKind.HousingEventObject`,
+  without an entity ID): read them with `World.GetFurniture`. Outdoors it covers
+  your half of the ward, also out of sight; usable ones only while loaded.
+- Without permission 60 the wheel stand answers with an error and opens nothing.
+
+## Map flag
+
+- A character has one map flag. It may lie in another zone, stays through a
+  teleport and holds no height: find the floor with
+  `Navigation.CreateQuery` before walking to it.
+- A city's floors are maps of one territory. Without `mapId` the flag goes on
+  the territory's own map (`TerritoryType.Map`).
+
+## Examining players
+
+- `Social.RequestExamine` needs no window and works on every player the game
+  lists near you, also on your own character. The answer took under two
+  seconds. The game tells the player.
+- The gear stands in `InventoryType.Examine` in the slots of
+  `InventoryType.EquippedItems` until the next request.
+
+## Main menu, ward list and placards
+
+- `GameGUI.RunMainCommand(id)` runs an entry of the main menu by its
+  `MainCommand` row; an open window closes. `Actions.Use` with
+  `ActionType.MainCommand` answers Submitted but opens nothing.
+- The ward list opens at a city aetheryte: "Residential District Aethernet",
+  then the choice of a specified ward. The entry is missing until the
+  district's own quest is done. After `GameGUI.SelectWard` the plots of
+  `World.GetSelectedWard` follow the server's answer, about half a second later.
+- A plot's placard is an object to interact with (`BaseId` 2002736);
+  `World.GetPlacard()` reads it once its window opened. `Sale` is missing for a
+  plot with an owner. The first placard may open a how-to window; close it with
+  `GameGUI.CloseHowToNotice()` and `GameGUI.CloseHowTo()`.
+- A lottery entry deposits the plot's whole price. The API has no action for it
+  or for a purchase.
 
 ## Unknown windows
 

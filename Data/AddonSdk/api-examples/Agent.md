@@ -152,6 +152,37 @@ local function BrawlerStep()
 end
 ```
 
+### Put a flag on the map
+
+Functions that flag an object's place, open the map on a place, remove the flag and show another zone's map.
+
+Changes game state. Uses `Api.Agent.Map.SetFlag`, `Api.Agent.Map.ShowFlag`, `Api.Agent.Map.ClearFlag`, `Api.Agent.Map.Open`, `World.GetContext`.
+
+```lua
+-- Quietly: the flag shows on the map and minimap, no window opens.
+local function FlagEntity(entity)
+    local zone = World.GetContext() -- nil while a zone loads
+    local x, _, z = entity:GetPosition()
+    if not zone or not x then
+        return false, "Unavailable"
+    end
+    return Agent.Map.SetFlag(zone.TerritoryId, x, z)
+end
+
+-- For the player to see: opens the map on the place, in any zone.
+local function ShowPlace(territoryId, x, z)
+    return Agent.Map.ShowFlag(territoryId, x, z)
+end
+
+local function RemoveFlag()
+    return Agent.Map.ClearFlag()
+end
+
+local function ShowMap(mapId) -- GameData.GetRow("TerritoryType", territoryId).Map is a zone's own map
+    return Agent.Map.Open(mapId)
+end
+```
+
 ### Put items on a request
 
 A function that puts a bag stack on each request row by hand, for rows StageRequestedItems would fill differently.
@@ -363,6 +394,10 @@ end
 - `Api.Agent.Map.GetCurrentTerritoryId()`: Current map territory ID. See recipe "Check an agent and the map flag".
 - `Api.Agent.Map.GetFlag()`: The player's map flag: territory ID, map ID, world X and world Z (the game converted the map click), or nil without a flag. See recipe "Check an agent and the map flag".
 - `Api.Agent.Map.GetWorldAt(screenX, screenY)`: The place under a pixel of the open map window, as Event.Input gives them (client area): territory ID, map ID, world X and world Z of the map it shows; pan, zoom and UI scale included, no height. See recipe "Read the place clicked on the map".
+- `Api.Agent.Map.SetFlag(territoryId, x, z, mapId)`: Sets the player's map flag at a world position, replacing the old one; no window opens. mapId (Map row ID) defaults to the territory's own map; a territory with several maps, such as the floors of a city, needs it for the others. See recipe "Put a flag on the map".
+- `Api.Agent.Map.ShowFlag(territoryId, x, z, mapId)`: Like SetFlag, and opens the map window on the flag, as a click on a map link in chat does. See recipe "Put a flag on the map".
+- `Api.Agent.Map.ClearFlag()`: Removes the player's map flag. See recipe "Put a flag on the map".
+- `Api.Agent.Map.Open(mapId)`: Opens the map window on a map (Map row ID), or switches the open window to it. See recipe "Put a flag on the map".
 - `Api.Agent.Repair.GetState()`: Current repair state, or nil. See recipe "Read the repair list".
 - `Api.Agent.Repair.GetItem(row)`: Item at displayed row 1 to 140; nil if unavailable. See recipe "Read the repair list".
 - `Api.Agent.Dawn.GetContents()`: See recipe "Read Duty Support duties and members".

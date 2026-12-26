@@ -77,7 +77,7 @@ end
 - `Unlock.IsAdventureComplete(bitIndex)`: Checks a zero-based Adventure completion bit, 0 to 343. See recipe "Check collection and log unlocks".
 - `Unlock.IsGlassesUnlocked(glassesId)`: See recipe "Check collection and log unlocks".
 - `Unlock.IsTripleTriadCardUnlocked(cardId)`: See recipe "Check collection and log unlocks".
-- `Unlock.IsBardingUnlocked(buddyEquipId)`: See recipe "Check collection and log unlocks".
+- `Unlock.IsBardingUnlocked(buddyEquipId)`: See recipe "Spend companion skill points and change its barding" in `Player.md`.
 - `Unlock.CheckCondition(conditionType, value)`: Dispatches one game unlock condition. See recipe "Check collection and log unlocks".
 - `Unlock.IsLinkOrQuestComplete(id, minSequence, allowNewGamePlusBypass)`: Checks an unlock link below 0x10000, or a quest at or above it. See recipe "Check collection and log unlocks".
 - `Unlock.IsMinerFolkloreTomeUnlocked(bitIndex)`: Folklore tome bits, one bitset per gathering class. See recipe "Check collection and log unlocks".

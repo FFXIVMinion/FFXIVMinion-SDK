@@ -20,6 +20,11 @@ Observed: 2026-11-03 to 2026-12-09, game 7.57 to 7.58 (Global). Facts may change
   creature) are not where the creatures roam (one was caught 300 yalms from
   its spot). Do not use them as enemy locations or as done checks; use the
   objective count or the quest sequence (`Quest.GetSequence`).
+- `entity.NamePlateIconId` is the icon over an NPC's name. For a quest marker it
+  is a value of the `EventIconType` sheet: `NpcIconAvailable` plus 1 to
+  `IconRange` when you can take the quest (71201 main scenario, 71221 side
+  quest, 71341 feature quest), `NpcIconInvalid` plus 1 to `IconRange` when you
+  do not qualify yet (71351). Other icons, such as 61391, are not quest markers.
 - Some enemies appear only after an interaction at a point. The objective
   then needs those enemies killed; a walk that rides past them leaves it
   open.
@@ -101,6 +106,20 @@ Observed: 2026-11-03 to 2026-12-09, game 7.57 to 7.58 (Global). Facts may change
   `FateIds` are incomplete. Use it to rank zones, never to rule out a FATE;
   `World.IterateFates()` tells what runs in the current zone.
 
+## Shared FATEs
+
+- `World.GetSharedFates` lists the rank of every zone. The game prepares the
+  list when its Shared FATE window opens for the first time after login:
+  `GameGUI.RunMainCommand(84)`, then `GameGUI.CloseSharedFates`. After that
+  `World.RequestSharedFates` refreshes it without the window.
+
+## Abandoning
+
+- `Quest.Abandon` and `Quest.AbandonLeve` work without the journal, from
+  anywhere, and nothing asks for confirmation. During an event, such as an open
+  levemete menu, the game drops the request: check `Player.GetBusyReason`
+  first and confirm with `Quest.IsAccepted` or `Quest.FindLeve` a second later.
+
 ## Prerequisites the sheet does not show
 
 - Some quests are gated by their script, not the Quest sheet: Up in Arms
@@ -149,10 +168,17 @@ Observed: 2026-11-03 to 2026-12-09, game 7.57 to 7.58 (Global). Facts may change
 - A hunt bill stays on the board until it is taken: `OfferedOrderId` is the
   board's, `TakenOrderId` the last taken one. They differ once the board has a
   new bill, so read kills from `Targets`, which belong to the carried bill.
+- `IsUnlocked` tells whether the character may take a kind. Most kinds need
+  their hunt quest (`QuestId`), the first ones a Grand Company.
+- `Quest.AcceptHuntBill` replaces an unfinished bill of the kind without the
+  game's question; check `IsTaken` first.
 - A Wondrous Tails duty is `Done` when it was cleared and its seal is not placed
   yet; placing it makes it `Sealed`.
 - An expired Wondrous Tails journal stays readable: compare `ExpiresAt` with
   `World.GetServerTime`.
+- The game knows nothing of the week's Fashion Report after login:
+  `Quest.GetFashionReport` is nil until `GameGUI.OpenFashionReport` was answered.
+  That opens the window, and a second call closes it.
 - The game knows no achievements after login. Ask with
   `Unlock.RequestAchievements` once, and wait until
   `Unlock.IsAchievementComplete` stops answering nil. It keeps the progress of
@@ -163,8 +189,59 @@ Observed: 2026-11-03 to 2026-12-09, game 7.57 to 7.58 (Global). Facts may change
 - Only one deciphered map can be carried. It is a key item; the undeciphered
   map is a tradeable item.
 - Decipher (general action 19) with a deciphered map carried opens that map.
+  Without one it opens a list; `Quest.DecipherTreasureMap` skips the windows.
 - The server tells the treasure's place when the map is deciphered or opened.
   After a login open it once, then read `Quest.GetTreasureMap`.
+- At the spot, on foot, Dig (general action 20) shows a coffer
+  (`ObjectKind.Treasure`). Interacting asks a Yes/No question; Yes uses up the
+  map and calls the guards. After the fight interact once more:
+  `TreasureState` goes from 0 to 1, then 5. A party map can be dug alone.
+
+## Island Sanctuary
+
+- "Seeking Sanctuary" (quest 70179) unlocks the island, territory 1055. The
+  ferry leaves from Lower La Noscea.
+- The visions (`Duty.IslandSanctuary.GetState().Vision` and `.Objective`) are
+  the island's tutorial. Each opens functions: the crafting log, the cropland,
+  the pasture, the workshops and the granaries.
+- `Player.HasCondition("BoundByDuty")` is false on the island.
+- Gathering points are objects with base 2012985, whatever they give. Set the
+  Gather mode (1) and interact on foot; there is no gathering window. Read the
+  mode again before you gather: talking to a character of the island ends it.
+- Mode IDs are not `MJIHudMode` rows: Capture is 5, Feed 6, Pet 7, Beckon 8.
+- Plots are objects with base 2013159. Set the Sow mode with the seeds
+  or the Water mode, then interact.
+- Animals are event NPCs, not enemies. A wild one is targetable only in Free or
+  Capture mode, one in the pasture in Feed mode. Capture takes
+  the net as the mode's item and can miss; a miss costs no net.
+- A building or a cleared area changes the ground. If no way is found
+  afterwards, call `Navigation.RebuildMesh()` once on the island.
+- `Inventory.GetItemCount(itemId, InventoryType.Currency)` counts an item of the
+  isleventory; without the second argument the count is 0.
+- `Duty.IslandSanctuary.Craft` needs no window, but the player must be off the
+  mount. Tools are made once; only the
+  feeds take "any produce", everything else fixed materials.
+- Supply and demand, favors and the workshop schedule are only known after a
+  request (`RequestDemand`, `RequestFavors`, `RequestSchedule`).
+- A new building plays a scene of up to 40 seconds before the vision moves on.
+- `ScheduleCraft` and `CancelCraft` work anywhere on the island. The server
+  ignores what it does not accept without a message; ask for the cycle again
+  and read `GetSchedule`.
+- The export window sells materials for cowries. A bulk export sells from the
+  tab the window shows, also when the tab changed after the list opened.
+
+## Cosmic Exploration
+
+- `CosmicExploration.GetMissions(classJobId)` lists what any crafter or gatherer
+  is offered, without the mission window and without changing job. The list is
+  the window's: up to three missions of each class D to A, then the sequential,
+  weather or time bound, critical and master ones.
+- The rating of a mission is kept: `IsMissionCompleted` answers for every
+  mission, also those not on offer.
+- `GetResearch(classJobId)`: `UnlockedStage` above `Stage` means the analysis
+  data is enough to improve the cosmic tool. `Types` names only the data
+  the stage uses.
+- Everything is nil outside Cosmic Exploration.
 
 ## Scope minigames
 

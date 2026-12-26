@@ -96,12 +96,12 @@ ApiExplorerRegistry = {
 -- The rail lists the groups by what a developer looks for, alphabetical inside a
 -- category. A group without an entry is listed under Other.
 ApiExplorerRegistry.categories = {
-    { id = "Character", groups = { "Entities", "Party", "Player", "Target", "Unlock" } },
+    { id = "Character", groups = { "Entities", "Party", "Player", "Social", "Target", "Unlock" } },
     { id = "Combat", groups = { "ActionEffects", "Actions", "Combat", "Markers", "Reactions", "SpellGeometry", "Timeline", "Waymarks" } },
     { id = "World", groups = { "Camera", "Movement", "Navigation", "Travel", "World" } },
     { id = "Content", groups = { "CosmicExploration", "Crafting", "Cutscene", "Duty", "Fishing", "Gathering", "Loot", "Quest" } },
-    { id = "Items", groups = { "Inventory", "Items", "Market", "Retainers", "Shop", "Workshop" } },
-    { id = "Game UI", groups = { "Agent", "Alerts", "Chat", "GameGUI", "GameGUIActions", "Input" } },
+    { id = "Items", groups = { "Glamour", "Inventory", "Items", "Market", "Retainers", "Shop", "Workshop" } },
+    { id = "Game UI", groups = { "Agent", "Alerts", "Chat", "GameGUI", "GameGUIActions", "Hotbars", "Input" } },
     { id = "Data", groups = { "GameData", "GameEnums" } },
     { id = "Addon", groups = { "Core", "Event", "GUI", "Http", "Modes", "Modifications", "Overlay", "Plans", "QuestModules", "QuestProfiles", "Routines", "SettingRows", "System" } },
     { id = "Other", groups = {} },

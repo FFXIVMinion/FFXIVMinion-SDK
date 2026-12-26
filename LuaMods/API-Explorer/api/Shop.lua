@@ -164,6 +164,9 @@ add("live", "ExchangeShop.GetOffer", "GetOffer", "function",
 add("live", "Shop.GetInclusionShop", "GetInclusionShop", "function",
     "Shop.GetInclusionShop(): Api.InclusionShop?", "Open gear vendor exchange window (InclusionShop): tabs, series, rows and whether an exchange waits. API-Lib.",
     nil, { row("shop", "Api.InclusionShop?", "New table, or nil while the window is closed.") }, nil, "Shop.GetInclusionShop")
+add("live", "Shop.GetFreeShop", "GetFreeShop", "function",
+    "Shop.GetFreeShop(): Api.FreeShop?", "Open shop that hands items over without a cost (FreeShop, such as Whalaqee totems): items and what they need. API-Lib.",
+    nil, { row("shop", "Api.FreeShop?", "New table, or nil while the window is closed.") }, nil, "Shop.GetFreeShop")
 
 -- Commands --------------------------------------------------------------------
 add("commands", "Shop.Buy", "Buy", "function",
@@ -409,7 +412,20 @@ function ShopApiExplorer.Refresh(app, state)
             tostring(inclusion.CurrentSeries) .. "/" .. tostring(inclusion.SeriesCount) .. ", " .. tostring(inclusion.RowCount) ..
             " rows, question " .. display(inclusion.IsPurchasePending) .. ", waiting " .. display(inclusion.IsTransactionPending)
     end
-    state.sectionStatus.live = gilOk and exchangeOk and inclusionOk and not gilShop and not exchange and not inclusion and
+    local freeOk, free = app:CheckedCall("Shop", "Shop.GetFreeShop", Shop.GetFreeShop)
+    if not freeOk then
+        app.live["Shop.GetFreeShop"] = "Unavailable"
+    elseif not free then
+        app.live["Shop.GetFreeShop"] = "nil"
+    else
+        local open = 0
+        for _, item in ipairs(free.Items) do
+            open = open + (item.IsLocked and 0 or 1)
+        end
+        app.live["Shop.GetFreeShop"] = tostring(#free.Items) .. " items, " .. tostring(open) .. " unlocked, question " ..
+            display(free.IsPurchasePending) .. ", waiting " .. display(free.IsTransactionPending)
+    end
+    state.sectionStatus.live = gilOk and exchangeOk and inclusionOk and freeOk and not gilShop and not exchange and not inclusion and not free and
         "no shop window open" or nil
 end
 

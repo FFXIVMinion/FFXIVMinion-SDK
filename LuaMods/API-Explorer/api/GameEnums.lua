@@ -36,6 +36,17 @@ QuestComplete UnlockLink InstanceContentUnlocked InstanceContentCompleted EmoteU
 MountUnlocked OrnamentUnlocked FramersKitUnlocked AlwaysTrue QuestAccepted
 ]] },
     { "TextureLanguage", TextureLanguage, "None HQ JA EN DE FR CHS CHT KO TC" },
+    { "CompanionSkill", CompanionSkill, "Defender Attacker Healer" },
+    { "CompanionBardingSlot", CompanionBardingSlot, "Head Body Legs" },
+    { "HotbarSlotType", HotbarSlotType, [[
+Empty Action Item EventItem Emote Macro Marker CraftAction GeneralAction BuddyAction MainCommand Companion GearSet PetAction Mount
+FieldMarker Recipe ChocoboRaceAbility ChocoboRaceItem ExtraCommand PvPQuickChat PvPCombo SquadronOrder PerformanceInstrument
+Collection Ornament LostFindsItem Glasses PhantomAction QuickPanel
+]] },
+    { "PartyFinderCategory", PartyFinderCategory, [[
+None DutyRoulette Dungeons Guildhests Trials Raids HighEndDuty PvP GoldSaucer Fates TreasureHunt TheHunt GatheringForays
+DeepDungeons FieldOperations VariantAndCriterionDungeons Other
+]] },
     { "MovementState", MovementState, "Walking Flying Diving Spectating" },
     { "TargetType", TargetType, "NonPartyPc Party Alliance Pet Enemy Minion Object" },
     { "ObjectType", ObjectType, "None NpcPart Pet Companion Player Enemy RaceChocobo LovmMinion NpcPartyMember UnknownMinionType" },

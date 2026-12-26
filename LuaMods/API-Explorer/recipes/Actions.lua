@@ -46,7 +46,7 @@ log("Sheet range " .. tostring(row and row.Range) .. ", cast " .. tostring(kitAc
         title = "Read the combo, queue, cooldowns and job gauge",
         summary = "What a rotation checks every update: combo, last action, animation lock, queued action, the GCD and the gauge.",
         uses = { "Actions.GetCombo", "Actions.GetLastUsed", "Actions.GetAnimationLock", "Actions.GetQueued",
-            "Actions.IsQueuedReady", "Actions.GetCooldownGroupDetail", "Actions.GetGauge" },
+            "Actions.IsQueuedReady", "Actions.GetCooldownGroupDetail", "Actions.GetGauge", "Actions.GetLimitBreak" },
         safe = true,
         needs = "character",
         expect = "^GCD: ",
@@ -69,7 +69,9 @@ if gauge then
         values[#values + 1] = name .. "=" .. tostring(gauge[name])
     end
     log("Gauge: " .. table.concat(values, ", "))
-end]],
+end
+local limit = Actions.GetLimitBreak() -- nil outside a party that has one
+log("Limit break level " .. (limit and string.format("%d of %d", limit.Level, limit.Bars) or "-"))]],
     },
     {
         id = "HotbarActions",
@@ -168,6 +170,22 @@ for slot = 1, Actions.BlueMage.SlotCount do
 end
 log(string.format("Blue Mage: %d slots, %s", Actions.BlueMage.SlotCount,
     #spells > 0 and table.concat(spells, ", ") or "no spells set"))]],
+    },
+    {
+        id = "SetBlueMageSpells",
+        title = "Change the active Blue Mage spells",
+        summary = "A function that sets the active spells and tells why the game did not get them.",
+        uses = { "Api.Actions.BlueMage.SetSpells" },
+        example = [[
+-- spells: Action row IDs in slot order; the slots after them become empty.
+local function SetSpells(spells)
+    local submitted, status, missing = Actions.BlueMage.SetSpells(spells)
+    if status == "NotLearned" then
+        local action = Actions.GetAction(ActionType.Action, missing)
+        return false, "learn " .. tostring(action and action.Name or missing) .. " first"
+    end
+    return submitted, status
+end]],
     },
     {
         id = "BeastmasterPets",

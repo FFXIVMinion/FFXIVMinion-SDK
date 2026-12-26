@@ -237,6 +237,7 @@ local world = addProperties({}, {
     { "FateId", "integer?", "FATE ID." },
     { "EventId", "integer?", "Event handler: EventHandlerContent in the high 16 bits, its row in the low 16; 0 for none." },
     { "EventState", "integer?", "Event state." },
+    { "NamePlateIconId", "integer?", "Icon over the name, such as a quest marker (EventIconType); 0 without one." },
     { "IsVisible", "boolean?", "The game draws the object." },
     { "TreasureState", "integer?", "Coffer state: 0 unopened, 1 opening, 2 opened, 3 changing, 4 fading out, 5 faded out. Nil for other objects." },
     { "IsOnScreen", "boolean?", "Visible on screen." },

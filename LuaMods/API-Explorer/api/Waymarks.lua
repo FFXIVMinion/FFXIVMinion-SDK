@@ -87,10 +87,15 @@ local group = {
 }
 ApiExplorerRegistry.Register(group)
 
+local signResult = {
+    row("submitted", "boolean", "Sent to the server."),
+    row("status", "string", "Submitted, Rejected, Unavailable or NativeFault."),
+    row("result", "integer?", "0 done, 2 changed less than 500 ms ago, 3 limit reached, 4 not allowed now, 5 busy."),
+}
 local markersGroup = {
     id = "Markers", icon = Icons.Crosshairs or Icons.Flag or Icons.Info,
     source = "FFXIVMinion.d.lua / Markers",
-    summary = "Sign markers (Attack, Bind, Ignore and the shapes). Read-only; set them with Chat.Send(\"/mk attack1 <t>\").",
+    summary = "Sign markers (Attack, Bind, Ignore and the shapes) on enemies and players.",
     members = {
         {
             id = "Markers.Get", name = "Get", kind = "function", liveKey = "markers.all",
@@ -106,6 +111,18 @@ local markersGroup = {
             summary = "Sign slot on an object. Live: your current target.",
             parameters = { row("objectId", "integer", "Game object ID.") },
             returns = { row("slot", "integer?", "Nil when it has none.") },
+        },
+        {
+            id = "Markers.Set", name = "Set", kind = "function", command = true, action = "set", sideEffect = "Your party sees the sign.",
+            signature = "Markers.Set(slot: integer, target: Api.Entity|integer): boolean, string, integer?",
+            summary = "Put a sign on an object. This page marks your target.",
+            parameters = { row("slot", "integer", "1 to 17 in Markers.Names order."), row("target", "Api.Entity|integer", "Entity handle or object ID.") },
+            returns = signResult,
+        },
+        {
+            id = "Markers.Clear", name = "Clear", kind = "function", command = true, action = "clear", sideEffect = "Removes the sign for your party.",
+            signature = "Markers.Clear(slot: integer): boolean, string, integer?", summary = "Take a sign away.",
+            parameters = { row("slot", "integer", "1 to 17 in Markers.Names order.") }, returns = signResult,
         },
         {
             id = "Markers.Count", name = "Count", kind = "integer constant", staticData = true,
@@ -267,7 +284,14 @@ group.execute = WaymarksApiExplorer.Execute
 local MarkersApiExplorer = {}
 
 function MarkersApiExplorer.Create(app, state)
+    state.slot = 1
     state.lastResult = ""
+end
+
+function MarkersApiExplorer.Apply(app, state, pending)
+    if pending.slot ~= nil then
+        state.slot = math.max(1, math.min(Markers.Count, pending.slot))
+    end
 end
 
 -- "1073741824 (Ifrit)", or the bare ID when no entity has it now.
@@ -304,6 +328,17 @@ function MarkersApiExplorer.Refresh(app, state)
 end
 
 function MarkersApiExplorer.Execute(app, state, action)
+    if action == "set" or action == "clear" then
+        local target = action == "set" and Target.Get()
+        if action == "set" and not target then
+            state.lastResult = "Select a target first."
+            return
+        end
+        local name = action == "set" and "Set" or "Clear"
+        local ok, submitted, status, code = app:CheckedCall("Markers", "Markers." .. name, Markers[name], state.slot, target or nil)
+        state.lastResult = ok and app:ReturnsResult("Markers", action, submitted, status, code) or App.FormatResult(submitted)
+        return
+    end
     if action ~= "list" then
         return
     end
@@ -314,7 +349,11 @@ function MarkersApiExplorer.Execute(app, state, action)
     end)
 end
 
+local slotInput = { { key = "slot", label = "slot", type = "int", tooltip = "1 to 17 in Markers.Names order" } }
+markersGroup.inputs = { set = slotInput, clear = slotInput }
+
 markersGroup.create = MarkersApiExplorer.Create
+markersGroup.apply = MarkersApiExplorer.Apply
 markersGroup.refresh = MarkersApiExplorer.Refresh
 markersGroup.execute = MarkersApiExplorer.Execute
 end

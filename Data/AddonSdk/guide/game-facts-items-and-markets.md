@@ -41,6 +41,11 @@ Observed: 2026-10-21 to 2026-12-17, game 7.57 to 7.58 (Global). Facts may change
   `IsMarketable` is wrong in that window; `Inventory.GetDisposals` returns nil
   then. Do not decide vendor or market on a slot's flag right after arriving.
 
+- `Inventory.FindRemembered(itemId)` tells which saddlebag, dresser or retainer
+  holds an item, from anywhere, as the game's own item search does. The game
+  keeps the list in a file on the computer: `IsCurrent` false means it was not
+  read in this session, so a move made on another computer is missing.
+
 ## Moving items
 
 - Saddlebags: open them first with `Inventory.OpenSaddlebags()`, wait until
@@ -53,8 +58,50 @@ Observed: 2026-10-21 to 2026-12-17, game 7.57 to 7.58 (Global). Facts may change
   have slots but read as empty until the player selects that compartment in
   the `FreeCompanyChest` window. Each page loads when its compartment is
   selected and stays readable while the window is open; an unselected page is
-  not an empty one.
+  not an empty one. `Inventory.GetFreeCompanyChest` tells what is loaded and
+  your access to each part; select with
+  `GameGUI.SelectFreeCompanyChestCompartment`. Loading takes 3 seconds, one
+  part at a time; wait for `IsLoaded` before you select the next.
+- Access is per part and often one-way: `Deposit` lets you put in but not take
+  out again. Items and gil in the chest belong to the company's members.
+- The chest's history holds the last 100 moves with member, item, amount and
+  date. The window must be open (`GameGUI.OpenFreeCompanyChestHistory`), and
+  the date is only text in the client's format.
+- A chest move is carried out only when the server answered. Until then
+  `IsBusy` is true and the next move is refused with result 6.
 - A move right after another one is `Rejected` with result 6: wait a moment.
+
+## Glamour dresser and armoire
+
+- Both stand in every inn room. The glamour dresser needs the quests "If I Had
+  a Glamour" (68553) and "Absolutely Glamourous" (68554, taken as a crafter of
+  level 15); without them it only shows a message.
+- `Glamour.RequestArmoire` loads the armoire's list from anywhere and it stays
+  loaded. Storing and taking out need one of the armoire's windows open; which
+  of the two does not matter.
+- The armoire takes the item from the bags or the armoury chest and gives it
+  back to the armoury chest. It refuses worn condition (`damaged`): repair
+  first.
+- The dresser loads when its window opens, the plates also after
+  `Glamour.RequestPlates` from anywhere. Both are gone after a zone change;
+  `Glamour.GetDresser` and `Glamour.GetPlates` are nil until then.
+- `Glamour.SavePlate` needs the dresser's window open. An item taken out of the
+  dresser goes to the armoury chest.
+- The dresser costs one Glamour Prism (item 21800) per item. The item loses its
+  spiritbond and signature, and the API refuses one with materia, because the
+  materia would be lost.
+
+## Mail
+
+- Mailboxes stand in housing areas, delivery moogles in the main cities (Ul'dah
+  - Steps of Nald, NPC 1005989). A moogle says a few lines first:
+  `GameGUI.AdvanceTalk` until `LetterList` opens.
+- `Mail.GetUnreadCount` works everywhere; the letters only while the list is
+  open.
+- The server hands out a letter's attachments only all at once. Leave a bag slot
+  free for each, and wait until `Attachments` is empty before the next letter.
+- Letters move up when one is deleted. Read the list again after `Mail.Delete`;
+  an old letter table answers `Stale`.
 
 ## Gil shops and exchanges
 
@@ -112,6 +159,14 @@ Observed: 2026-10-21 to 2026-12-17, game 7.57 to 7.58 (Global). Facts may change
   `InventoryRetainerLarge` (Expanded). Check it with
   `GameGUI.IsRetainerInventoryOpen()`, not by one window name;
   `GameGUI.CloseRetainerInventory()` closes either.
+- Entrust Duplicates moves every stackable the retainer already holds:
+  `GameGUI.OpenEntrustDuplicates()`, untick what stays with
+  `GameGUI.ToggleEntrustItem(row)`, `GameGUI.ConfirmEntrustDuplicates()`. The
+  items move one after the other, about three a second; at
+  `GameGUI.GetEntrustProgress() == 1` close the window with
+  `GameGUI.CloseEntrustProgress()`.
+- The retainer greets in a Talk window before its menu shows; advance it with
+  `GameGUI.AdvanceTalk()`.
 - A retainer with `IsAvailable == false` cannot be summoned (for example one
   beyond a lapsed extra-retainer subscription). Skip it, but keep counting it:
   the `Retainers.Iterate()` index is the bell list's row.
@@ -138,6 +193,7 @@ Observed: 2026-10-21 to 2026-12-17, game 7.57 to 7.58 (Global). Facts may change
   map, and a second use with its windows open is `Rejected`.
 - A timeworn map can be sold on the market board; deciphering turns it into an
   untradable key item. Decipher only when the player asked for it.
+- Reading the spot and digging: [quest facts](game-facts-quests.md#treasure-maps).
 
 ## Fishing
 

@@ -153,6 +153,31 @@ local function SyncToFate()
 end
 ```
 
+### List the Shared FATE ranks
+
+Lists the zones whose Shared FATE rank can still rise and asks the server for fresh values.
+
+Read-only. Uses `World.GetSharedFates`, `World.RequestSharedFates`, `World.GetTerritoryName`.
+
+```lua
+-- Nil until the Shared FATE window was opened once after login:
+-- GameGUI.RunMainCommand(84) opens it, GameGUI.CloseSharedFates() closes it.
+local fates = World.GetSharedFates()
+if not fates then
+    log("Shared FATEs: not loaded")
+else
+    local open = {}
+    for _, fate in ipairs(fates) do
+        if not fate.IsMaxRank then
+            open[#open + 1] = string.format("%s rank %d, %d of %d", World.GetTerritoryName(fate.TerritoryId),
+                fate.Rank, fate.Completed, fate.Needed)
+        end
+    end
+    log(string.format("Shared FATEs: %d of %d zones open. %s", #open, #fates, open[1] or ""))
+    World.RequestSharedFates() -- the new values arrive about a second later
+end
+```
+
 ### List the active FATEs
 
 Each FATE with state, progress, position, radius and time left, and the one you are in with its level sync.
@@ -171,6 +196,137 @@ log(string.format("FATEs: %d %s", #lines, table.concat(lines, "; ")))
 local first, current = World.GetFate(1), World.GetCurrentFate()
 log(string.format("First %s; mine %s, synced %s, can sync %s", tostring(first and first.FateId),
     tostring(current and current.FateId), tostring(current and current.IsLevelSynced), tostring(current and current.CanLevelSync)))
+```
+
+### List the placed furniture
+
+Counts the furnishings of the house, or of the plot you stand on, by item.
+
+Read-only; needs a character in game. Uses `World.GetFurniture`, `World.GetHousing`.
+
+```lua
+local housing = World.GetHousing()
+local plot = housing and housing.Plot > 0 and housing.Plot or nil -- 0 on the street
+local furniture = World.GetFurniture(plot)
+if not furniture then
+    log("Furniture: not in a housing area")
+    return
+end
+local count = {}
+for _, entry in ipairs(furniture) do
+    local sheet = entry.IsIndoor and "HousingFurniture" or "HousingYardObject"
+    local itemId = GameData.GetCachedRow(sheet, entry.FurnitureId).Item
+    count[itemId] = (count[itemId] or 0) + 1
+end
+log(string.format("Furniture: %d placed", #furniture))
+for itemId, number in pairs(count) do
+    log(string.format("%d x %s", number, tostring(Items.GetItemName(itemId))))
+end
+```
+
+### Look for free plots in every ward
+
+A step function that goes through a residential district's ward list and collects the plots without an owner.
+
+Changes game state. Uses `GameGUI.SelectWard`, `World.GetSelectedWard`, `GameGUI.CloseWardList`.
+
+```lua
+-- With the ward list open: a city aetheryte's "Residential District Aethernet",
+-- then the choice to go to a specified ward.
+local WARDS = 30
+local ward, askedAt = 0, nil
+local free = {} -- [ward] = plot numbers
+
+-- Call it on every update. Returns the finished table, else nil.
+local function ScanWards()
+    if askedAt and MonotonicNow() - askedAt < 1000 then
+        return nil -- the ward's plots follow the server's answer
+    end
+    if askedAt then
+        local shown = World.GetSelectedWard()
+        if not shown then
+            return free -- the list was closed
+        end
+        if shown.Ward == ward and #shown.FreePlots > 0 then
+            free[ward] = shown.FreePlots
+        end
+    end
+    if ward == WARDS then
+        GameGUI.CloseWardList()
+        return free
+    end
+    ward, askedAt = ward + 1, MonotonicNow()
+    GameGUI.SelectWard(ward)
+    return nil
+end
+```
+
+### Read a plot's placard
+
+Price, buyers and lottery of the placard you have open, and the size of the plot.
+
+Read-only; needs a character in game. Uses `World.GetPlacard`, `World.GetTerritoryName`, `World.GetServerTime`, `GameData.GetCachedRow`.
+
+```lua
+-- HousingLandSet row of each district, by its TerritoryType row.
+local LAND_SETS = { [339] = 0, [340] = 1, [341] = 2, [641] = 3, [979] = 4 }
+local SIZES = { [0] = "small", [1] = "medium", [2] = "large" }
+
+local placard = World.GetPlacard()
+if not placard then
+    log("Placard: none open")
+    return
+end
+local landSet = GameData.GetCachedRow("HousingLandSet", LAND_SETS[placard.TerritoryId])
+local sizeId = landSet and landSet[string.format("LandSet[%d].PlotSize", placard.Plot - 1)]
+local text = string.format("Placard: %s, ward %d, plot %d (%s)", World.GetTerritoryName(placard.TerritoryId),
+    placard.Ward, placard.Plot, SIZES[sizeId] or "?")
+local sale = placard.Sale
+if not sale then
+    log(text .. " has an owner")
+    return
+end
+log(string.format("%s, %d gil, buyers %s, lottery %s with %d entries, %.1f hours left, own entry %s", text, sale.Price,
+    sale.Buyers, sale.Phase, sale.Entries, math.max(0, sale.PhaseEnds - (World.GetServerTime() or 0)) / 3600, sale.OwnEntry))
+```
+
+### Read the garden beds
+
+The planted beds around you in a housing ward: plot, patch, bed, crop, and whether they are ready or need tending.
+
+Read-only; needs a character in game. Uses `World.GetGardenBeds`.
+
+```lua
+local RIPE = 4 -- the last growth stage
+local beds = World.GetGardenBeds() -- nil outside a housing ward
+if not beds then
+    log("Garden beds: not in a housing ward")
+    return
+end
+log(string.format("Garden beds: %d around", #beds))
+for _, bed in ipairs(beds) do
+    if bed.SeedId ~= 0 then
+        local crop = GameData.GetCachedRow("GardeningSeed", bed.SeedId).Item
+        log(string.format("Plot %d, patch %d, bed %d: %s, %s", bed.Plot, bed.Patch, bed.Bed, tostring(Items.GetItemName(crop)),
+            bed.NeedsTending and "needs tending" or bed.Stage == RIPE and "ready to be harvested" or "growing, stage " .. bed.Stage))
+    end
+end
+```
+
+### Tell the house you are in
+
+The ward, plot and room, and whether it is your Free Company's estate or its workshop.
+
+Read-only; needs a character in game. Uses `World.GetHousing`, `Player.GetFreeCompany`.
+
+```lua
+local housing = World.GetHousing() -- nil outside housing areas
+local company = Player.GetFreeCompany()
+local estate = company and company.Estate -- nil without one
+local own = housing and estate and housing.TerritoryId == estate.TerritoryId and housing.Ward == estate.Ward
+    and housing.Plot == estate.Plot or false
+log("Housing: " .. (housing and string.format("ward %d, plot %d, room %d, workshop %s, own company's estate %s",
+    housing.Ward, housing.Plot, housing.Room, tostring(housing.IsInWorkshop), tostring(own)) or "not in a housing area"))
 ```
 
 ### Walk into an event range
@@ -201,6 +357,14 @@ end
 - `Api.World.Fate:GetPosition()`: World position and radius; all nil while the game has no position. See recipe "List the active FATEs".
 - `Api.World.Fate:GetTime()`: FATE timing in Unix seconds; all nil before it starts. See recipe "List the active FATEs".
 - `World.GetContext()`: See recipe "Describe the zone, time and weather".
+- `World.GetHousing()`: The ward, house, room or company workshop the character is in. See recipe "List the placed furniture".
+- `World.GetGardenBeds()`: The garden beds loaded around the character, of every plot. See recipe "Read the garden beds".
+- `World.GetFurniture(plot)`: The furnishings placed in the house you are in, or outdoors on the plots of your half of the ward, also those out of sight; usable ones only while the game has them loaded around you. See recipe "List the placed furniture".
+- `World.GetPlanting()`: The planting window you have open (HousingGardening). See recipe "Plant a seed in a garden bed" in `GameGUI.md`.
+- `World.GetSelectedWard()`: The ward shown in the ward list (HousingSelectBlock); GameGUI.SelectWard shows another. See recipe "Look for free plots in every ward".
+- `World.GetPlacard()`: The placard you have open (HousingSignBoard); interact with a plot's placard to open it, GameGUI.ClosePlacard closes it. See recipe "Read a plot's placard".
+- `World.GetSharedFates()`: The Shared FATE ranks of every zone that has them, as the server last answered. See recipe "List the Shared FATE ranks".
+- `World.RequestSharedFates()`: Asks the server for the current Shared FATE ranks; no window needed once World.GetSharedFates returns a list. See recipe "List the Shared FATE ranks".
 - `World.GetServerTime()`: See recipe "Describe the zone, time and weather".
 - `World.GetWeatherId()`: See recipe "Describe the zone, time and weather".
 - `World.IterateFates()`: Use directly in a for loop: for index, fate in World.IterateFates() do ... end The active FATEs; nothing while the list is unreadable. See recipe "List the active FATEs".
@@ -210,7 +374,7 @@ end
 - `World.Raycast(x1, y1, z1, x2, y2, z2)`: First collision hit on the segment from the start to the end point, using the game's simple collision raycast. See recipe "Check for a wall or the ground".
 - `World.GetEventRange(id)`: The event range with a layout instance ID in the loaded layouts (the zone's and the global layout), as a new table. See recipe "Find the event ranges around you".
 - `World.GetEventRanges()`: Every event range of the loaded layouts, inactive ones included, as a new list. See recipe "Find the event ranges around you".
-- `World.GetTerritoryName(territoryId)`: Return the place name linked by a TerritoryType row. See recipe "List the teleport destinations with prices" in `Travel.md`.
+- `World.GetTerritoryName(territoryId)`: Return the place name linked by a TerritoryType row. See recipe "List the Free Company members who are online" in `Social.md`.
 - `World.GetMapName(mapId)`: Return the place name linked by a Map row. See recipe "Describe the zone, time and weather".
 - `World.GetWorldDataCenterName(worldId)`: Return the data center name linked by a World row. See recipe "Describe the zone, time and weather".
 - `World.GetWorldRegionName(worldId)`: Return the region name linked by a World row. See recipe "Describe the zone, time and weather".

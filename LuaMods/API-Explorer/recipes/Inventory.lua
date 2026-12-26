@@ -157,6 +157,98 @@ local function StoreStack(bagSlot)
 end]],
     },
     {
+        id = "FreeCompanyChestHistory",
+        title = "Read the Free Company chest's history",
+        summary = "What went into and out of the open Free Company chest, summed up per item.",
+        uses = { "Inventory.GetFreeCompanyChestHistory", "GameData.GetCachedRow" },
+        safe = true,
+        expect = "^History",
+        example = [[
+-- GameGUI.OpenFreeCompanyChestHistory opens the window from the open chest.
+local entries = Inventory.GetFreeCompanyChestHistory()
+if not entries then
+    log("History: the window is closed")
+    return
+end
+local balance = {}
+for _, entry in ipairs(entries) do
+    balance[entry.ItemId] = (balance[entry.ItemId] or 0) + (entry.IsDeposit and entry.Quantity or -entry.Quantity)
+end
+log(string.format("History: %d moves", #entries))
+for itemId, quantity in pairs(balance) do
+    log(GameData.GetCachedRow("Item", itemId).Name, string.format("%+d", quantity))
+end]],
+    },
+    {
+        id = "FreeCompanyChest",
+        title = "Use the Free Company chest",
+        summary = "With the chest window open: load a compartment, then move part of a bag stack into its first free slot, take items out, or move gil; what is in the chest belongs to the company.",
+        uses = { "Inventory.GetFreeCompanyChest", "GameGUI.SelectFreeCompanyChestCompartment", "Inventory.GetContainerSize",
+            "Inventory.GetSlot", "Inventory.MoveItem", "Inventory.DepositFreeCompanyChestGil", "GameGUI.CloseFreeCompanyChest" },
+        example = [[
+local selectAt = 0
+
+-- compartment: 1 to 5. Returns the InventoryType once its content is there, nil
+-- while it loads or the window is closed, false when you may not see it.
+local function LoadCompartment(compartment)
+    local chest = Inventory.GetFreeCompanyChest()
+    if not chest then
+        return nil -- interact with a Company Chest first
+    end
+    local wanted = InventoryType["FreeCompanyPage" .. compartment]
+    for _, container in ipairs(chest.Containers) do
+        if container.Type == wanted then
+            if container.Access == "None" then
+                return false
+            end
+            if container.IsLoaded then
+                return wanted, container.Access
+            end
+            if MonotonicNow() >= selectAt then
+                selectAt = MonotonicNow() + 4000 -- the game loads one part at a time, 3 s each
+                GameGUI.SelectFreeCompanyChestCompartment(compartment)
+            end
+            return nil
+        end
+    end
+    return false -- the company's rank does not open this compartment
+end
+
+-- Call from OnUpdate until it returns true or false.
+local function DepositItems(compartment, bagSlot, quantity)
+    local container, access = LoadCompartment(compartment)
+    if not container then
+        return container
+    end
+    if access == "View" then
+        return false
+    end
+    for index = 0, Inventory.GetContainerSize(container) - 1 do
+        if Inventory.GetSlot(container, index).IsEmpty then
+            local submitted, status, result = Inventory.MoveItem(bagSlot.ContainerType, bagSlot.Slot, container, index, quantity)
+            if not submitted and result == 6 then
+                return nil -- an earlier move still waits for the server
+            end
+            -- Submitted: the items move once the server answered (IsBusy until then).
+            return submitted, status
+        end
+    end
+    return false
+end
+
+local function DepositGil(gil)
+    local chest = Inventory.GetFreeCompanyChest()
+    if not chest or not chest.Gil or chest.IsBusy then
+        return nil
+    end
+    return Inventory.DepositFreeCompanyChestGil(gil)
+end
+
+local function CloseChest()
+    return GameGUI.CloseFreeCompanyChest()
+end]],
+    },
+    {
         id = "UseFoundItems",
         title = "Open coffers and use unlock items",
         summary = "FindItemToUse picks the next coffer or unlock item; the game's answer can say Rejected while the item is still used, so judge by the count and stop after three tries.",
@@ -507,6 +599,29 @@ local function SortBag()
     log("First item: " .. tostring(first and first.ItemId))
     return true
 end]],
+    },
+    {
+        id = "WhereIsMyItem",
+        title = "Find an item in the saddlebags, the dresser and with the retainers",
+        summary = "Names every storage outside the bags that holds an item, without a bell or an open window.",
+        uses = { "Inventory.FindRemembered", "Inventory.GetItemCount", "Retainers.Iterate" },
+        safe = true,
+        expect = "^Item 5333: ",
+        example = [[
+local ITEM_ID = 5333 -- Hempen Yarn
+local places, total = Inventory.FindRemembered(ITEM_ID)
+local names = {}
+for _, retainer in Retainers.Iterate() do -- empty until a summoning bell was used this session
+    names[retainer.Id] = retainer.Name
+end
+local lines = {}
+for index, place in ipairs(places) do
+    local name = place.Kind == "Retainer" and names[place.RetainerId] or place.Kind
+    -- IsCurrent false: from the game's saved file, not yet confirmed in this session.
+    lines[index] = string.format("%s %d%s", name, place.Quantity, place.IsCurrent and "" or "?")
+end
+log(string.format("Item %d: %d in the bags, %d elsewhere %s", ITEM_ID, Inventory.GetItemCount(ITEM_ID),
+    total, table.concat(lines, ", ")))]],
     },
 })
 end

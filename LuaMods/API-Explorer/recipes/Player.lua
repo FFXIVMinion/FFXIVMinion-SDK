@@ -32,7 +32,7 @@ log(string.format("Player: %s; lock %s; mounted %s, in combat %s, carrying %s",
         id = "Progress",
         title = "Summarize the character's progress",
         summary = "Current job level and experience, synced level, item level, highest level, a main attribute, expansion, race, Grand Company and Free Company.",
-        uses = { "Player.GetClassJobLevel", "Player.GetClassJobExp", "Player.GetClassJobNeededExp", "Player.GetSyncedLevel",
+        uses = { "Player.GetClassJobLevel", "Player.GetClassJobExp", "Player.GetClassJobNeededExp", "Player.GetRestedExp", "Player.GetSyncedLevel",
             "Player.GetItemLevel", "Player.GetHighestClassJobLevel", "Player.GetAttribute", "Player.GetMaxExpansion",
             "Player.GetMaxExpansionName", "Player.GetRace", "Player.GetGrandCompany", "Player.GetCurrentGrandCompanyName",
             "Player.GetGrandCompanyRank", "Player.GetFreeCompany", "Player.GetDesynthesisLevel" },
@@ -46,6 +46,7 @@ log(string.format("Level %d (synced %s) job %d, %d/%d exp, item level %s, highes
     Player.GetClassJobLevel(jobId), tostring(Player.GetSyncedLevel()), jobId, Player.GetClassJobExp(jobId),
     Player.GetClassJobNeededExp(jobId), tostring(Player.GetItemLevel()), tostring(Player.GetHighestClassJobLevel()),
     tostring(Player.GetAttribute(VITALITY))))
+log("Rested experience left: " .. tostring(Player.GetRestedExp()))
 local company = Player.GetGrandCompany() -- 0 when not enlisted
 log(string.format("Expansion %s (%s), race %s, %s rank %s", tostring(Player.GetMaxExpansionName()),
     tostring(Player.GetMaxExpansion()), tostring(Player.GetRace()), Player.GetCurrentGrandCompanyName() or "no company",
@@ -55,6 +56,76 @@ log("Free Company " .. (freeCompany and string.format("%s, rank %d, estate %s",
     freeCompany.Name, freeCompany.Rank, tostring(freeCompany.HasEstate)) or "none"))
 local CARPENTER = 8 -- ClassJob row 8: desynthesis levels exist for crafters only
 log("Carpenter desynthesis level " .. tostring(Player.GetDesynthesisLevel(CARPENTER)))]],
+    },
+    {
+        id = "FreeCompanyDetails",
+        title = "Read the Free Company's tag and credits",
+        summary = "A function that returns the tag, credits and your rank, asking the server first.",
+        uses = { "Player.GetFreeCompany", "Player.RequestFreeCompany" },
+        example = [[
+-- Call it every update until it returns values; nil also without a Free Company.
+local function FreeCompanyDetails()
+    local company = Player.GetFreeCompany()
+    if company and not company.Tag then
+        Player.RequestFreeCompany() -- Pending within a second of the last request
+        return nil
+    end
+    return company and company.Tag, company and company.Credits, company and company.OwnRankName
+end]],
+    },
+    {
+        id = "FreeCompanyActions",
+        title = "Read the Free Company's actions",
+        summary = "A function that lists the company's running actions with their time left and counts the stored ones, asking the server first.",
+        uses = { "Player.GetFreeCompanyActions", "Player.RequestFreeCompanyActions", "Player.HasFreeCompanyPermission",
+            "Player.ExecuteFreeCompanyAction" },
+        example = [[
+-- Call it every update until it returns values; nil also without a Free Company.
+local function CompanyActions()
+    local actions = Player.GetFreeCompanyActions()
+    if not actions then
+        Player.RequestFreeCompanyActions() -- Pending within a second of the last request
+        return nil
+    end
+    local lines, stored = {}, {}
+    for _, active in ipairs(actions.Active) do
+        lines[#lines + 1] = string.format("%s, %d min left", GameData.GetCachedRow("CompanyAction", active.Id).Name, active.TimeLeft / 60)
+    end
+    for _, actionId in ipairs(actions.Stored) do
+        stored[actionId] = (stored[actionId] or 0) + 1
+    end
+    return lines, stored
+end
+
+-- Stored actions belong to the company's members, and starting one uses it up.
+local EXECUTING_ACTIONS = 13 -- FCAuthority row
+local function StartCompanyAction(actionId)
+    if not Player.HasFreeCompanyPermission(EXECUTING_ACTIONS) then
+        return false, "your rank may not start company actions"
+    end
+    return Player.ExecuteFreeCompanyAction(actionId)
+end]],
+    },
+    {
+        id = "PvPProfile",
+        title = "Read the PvP profile",
+        summary = "PvP rank, the series level with the claimed rewards, and the Crystalline Conflict and Frontline matches.",
+        uses = { "Player.GetPvPProfile" },
+        safe = true,
+        needs = "character",
+        expect = "^PvP ",
+        example = [[
+local profile = Player.GetPvPProfile()
+if not profile then
+    log("PvP profile not received yet")
+    return
+end
+log(string.format("PvP rank %d, %d/%d experience", profile.Rank, profile.RankExperience, profile.RankNeededExperience))
+log(string.format("Series %d: level %d, rewards claimed to %d", profile.SeriesId, profile.SeriesRank, profile.SeriesClaimedRank))
+local conflict, frontline = profile.CrystallineConflict, profile.Frontline
+log(string.format("Crystalline Conflict: %d of %d casual matches won, ranked tier %s",
+    conflict.CasualWins, conflict.CasualMatches, conflict.TierName or "none"))
+log(string.format("Frontline: %d matches, %d first places", frontline.Matches, frontline.FirstPlaces))]],
     },
     {
         id = "Companion",
@@ -119,6 +190,34 @@ end
 local function GearGain()
     local now = Player.GetItemLevel()
     return now and before and (now - before) or nil
+end]],
+    },
+    {
+        id = "CompanionCare",
+        title = "Spend companion skill points and change its barding",
+        summary = "Functions that learn the next level of a companion skill and dress the companion.",
+        uses = { "Player.GetCompanionDetails", "Player.LearnCompanionSkill", "Player.SetCompanionBarding",
+            "Unlock.IsBardingUnlocked" },
+        example = [[
+-- skill: CompanionSkill.Defender, Attacker or Healer. A level costs as many points
+-- as its number, and a spent point comes back only with an item.
+local function LearnNext(skill)
+    local details = Player.GetCompanionDetails()
+    if not details or details.SkillPoints == 0 then
+        return false, "NoPoints"
+    end
+    return Player.LearnCompanionSkill(skill) -- Rejected when the points do not reach
+end
+
+-- bardingId: BuddyEquip row; 0 takes the slot's barding off.
+local function Wear(bardingId)
+    if bardingId ~= 0 and not Unlock.IsBardingUnlocked(bardingId) then
+        return false, "Locked"
+    end
+    for _, slot in pairs(CompanionBardingSlot) do
+        Player.SetCompanionBarding(slot, bardingId) -- Rejected for a part the set does not have
+    end
+    return true
 end]],
     },
 })

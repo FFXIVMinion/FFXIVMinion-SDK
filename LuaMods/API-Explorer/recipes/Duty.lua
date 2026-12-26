@@ -6,7 +6,7 @@ ApiExplorerRegistry.AddRecipes("Duty", [[
 Duty reads and drives instanced content: the current duty and its content director (objectives,
 script bytes, map effects), the Duty Finder settings and queue, duty availability per job, and
 the windows around a duty (ready check, votes, commendations, quest battle difficulty). It also
-covers deep dungeons, critical engagements, Occult Crescent support jobs, Eureka and Bozja. Most tasks start with
+covers deep dungeons, critical engagements, Occult Crescent support jobs, Eureka, Bozja, PvP matches and the Island Sanctuary. Most tasks start with
 `Duty.GetCurrentContentFinderConditionId` (0 outside duties) and `Duty.GetContentDirector()`.
 Window answers are GameGUI actions (API-Lib): they press the button only while that window is open.]], {
     {
@@ -92,8 +92,9 @@ end]],
     {
         id = "CanEnter",
         title = "Check whether a duty can be entered",
-        summary = "Whether the current job meets Sastasha's requirements, how it can be entered, and today's roulette bonus and penalty.",
+        summary = "Whether the current job meets Sastasha's requirements, how it can be entered, and today's roulette bonus, the role in need and the penalty.",
         uses = { "Duty.GetDutyAvailability", "Api.Duty.InstanceContent.IsRouletteIncomplete",
+            "Api.Duty.InstanceContent.GetRouletteRoleInNeed",
             "Api.Duty.InstanceContent.GetPenaltyRemainingInMinutes", "Api.Duty.InstanceContent.IsLimitedTimeBonusActive",
             "Api.Duty.InstanceContent.GetRankedCrystallineConflictHostingDataCenterId",
             "Api.Duty.InstanceContent.GetSpectatorId" },
@@ -108,8 +109,8 @@ log(string.format("Sastasha: %s (%s), level %s of %d, Duty Support %s, Duty Find
     tostring(details and details.IsDutySupport), tostring(details and details.IsInDutyFinder)))
 local LEVELING_ROULETTE = 1 -- ContentRoulette row 1
 local content = Duty.InstanceContent
-log(string.format("Leveling bonus open %s, penalty %s min, limited bonus %s, ranked host %s, spectator 1 %s",
-    tostring(content.IsRouletteIncomplete(LEVELING_ROULETTE)), tostring(content.GetPenaltyRemainingInMinutes(0)),
+log(string.format("Leveling bonus open %s, role in need %s, penalty %s min, limited bonus %s, ranked host %s, spectator 1 %s",
+    tostring(content.IsRouletteIncomplete(LEVELING_ROULETTE)), tostring(content.GetRouletteRoleInNeed(LEVELING_ROULETTE)), tostring(content.GetPenaltyRemainingInMinutes(0)),
     tostring(content.IsLimitedTimeBonusActive()), tostring(content.GetRankedCrystallineConflictHostingDataCenterId()),
     tostring(content.GetSpectatorId(1))))]],
     },
@@ -378,6 +379,306 @@ local function UseLostAction(actionId, slot)
         end
     end
     return false, "not in the holster"
+end]],
+    },
+    {
+        id = "PvPMatch",
+        title = "Follow a PvP match",
+        summary = "One function: the score of your team against the best other team, and where to go in Crystalline Conflict or Frontline.",
+        uses = { "Api.Duty.PvP:GetMatch", "Entities.GetPlayer" },
+        example = [[
+-- Returns a text and the position to go to; nil outside a running match.
+local function MatchGoal()
+    local match = Duty.PvP:GetMatch()
+    if not match or match.State ~= "Running" or not match.Team then
+        return nil
+    end
+    local function points(team)
+        return team.Progress or team.Score or (team.Core and team.Core.Health) or 0
+    end
+    local own, best = points(match.Teams[match.Team]), 0
+    for index, team in ipairs(match.Teams) do
+        if index ~= match.Team then
+            best = math.max(best, points(team))
+        end
+    end
+
+    local goal = match.Crystal and match.Crystal.Position
+    if match.Objectives then
+        local px, _, pz = Entities.GetPlayer():GetPosition()
+        local nearest
+        for _, objective in ipairs(match.Objectives) do
+            local distance = math.sqrt((objective.Position.x - px) ^ 2 + (objective.Position.z - pz) ^ 2)
+            if not nearest or distance < nearest then
+                nearest, goal = distance, objective.Position
+            end
+        end
+    end
+    return string.format("%s: %.1f against %.1f", match.Kind, own, best), goal
+end]],
+    },
+    {
+        id = "EurekaLogosActions",
+        title = "Mix and use Eureka logos actions",
+        summary = "Two functions: one uses the held logos actions with a given action, the other mixes three mnemes step by step at an open Logos Manipulator.",
+        uses = { "Api.Duty.Eureka:GetLogos", "Api.Duty.Eureka:UseLogosActions", "Duty.AddLogosMneme", "Duty.MixLogosMnemes", "Duty.StoreLogosActions", "Duty.ContinueLogosMixing" },
+        example = [[
+-- magiaActionId: a EurekaMagiaAction row; its Action column is the action it gives.
+local function UseLogosAction(magiaActionId)
+    local logos = Duty.Eureka:GetLogos()
+    for slot, held in ipairs(logos and logos.Slots or {}) do
+        if held.First == magiaActionId or held.Second == magiaActionId then
+            return Duty.Eureka:UseLogosActions(slot)
+        end
+    end
+    return false, "not held"
+end
+
+-- mnemes: three EurekaMagiciteItem rows. Call it every half second until it returns true.
+local mixed = false
+local function MixStep(mnemes)
+    local logos = Duty.Eureka:GetLogos()
+    local mixer = logos and logos.Mixer
+    if not mixer then
+        return false, "open the Logos Manipulator first"
+    end
+    if mixer.State == 14 then -- mixed, and a slot is free
+        mixed = Duty.StoreLogosActions()
+        return false, "storing"
+    elseif mixer.State == 8 then -- mixed, but nothing to store
+        mixed = Duty.ContinueLogosMixing()
+        return false, "nothing to store"
+    elseif mixer.State ~= 4 then -- 13: no free slot, the player has to choose
+        return false, mixer.State == 13 and "no free slot" or "waiting"
+    elseif mixed then
+        mixed = false
+        return true
+    end
+    local count = #mixer.Arrays[1]
+    if count == #mnemes then
+        return false, select(2, Duty.MixLogosMnemes())
+    end
+    return false, select(2, Duty.AddLogosMneme(mnemes[count + 1]))
+end]],
+    },
+    {
+        id = "IslandSanctuary",
+        title = "Read the Island Sanctuary",
+        summary = "Rank and vision, open favors, the products in short supply, and what is unlocked.",
+        uses = { "Api.Duty.IslandSanctuary.GetState", "Api.Duty.IslandSanctuary.GetMode", "Api.Duty.IslandSanctuary.IsItemUnlocked", "Api.Duty.IslandSanctuary.IsRecipeUnlocked", "Api.Duty.IslandSanctuary.IsFunctionUnlocked", "Api.Duty.IslandSanctuary.RequestDemand", "Api.Duty.IslandSanctuary.RequestFavors" },
+        example = [[
+-- Ask first; the answers arrive a moment later and fill the state.
+Duty.IslandSanctuary.RequestDemand()
+Duty.IslandSanctuary.RequestFavors()
+
+local function IslandReport()
+    local sanctuary = Duty.IslandSanctuary
+    local island = sanctuary.GetState()
+    if not island then
+        return nil -- away from the island
+    end
+    local lines = { string.format("Rank %d, %d/%d experience, %s", island.Rank, island.Experience, island.NeededExperience, tostring(island.Vision)) }
+    for _, favor in ipairs(island.Favors or {}) do
+        if favor.Delivered < favor.Needed then
+            lines[#lines + 1] = string.format("Favor: item %d, %d/%d", favor.ItemId, favor.Delivered, favor.Needed)
+        end
+    end
+    for _, product in ipairs(island.Products or {}) do
+        if product.Supply == "Insufficient" or product.Supply == "Nonexistent" then
+            lines[#lines + 1] = string.format("Short supply: item %d, demand %s", product.ItemId, tostring(product.DemandShift))
+        end
+    end
+    local _, _, mode = sanctuary.GetMode()
+    lines[#lines + 1] = string.format("Mode %s; first item %s, first recipe %s, first function %s", tostring(mode),
+        tostring(sanctuary.IsItemUnlocked(0)), tostring(sanctuary.IsRecipeUnlocked(0)), tostring(sanctuary.IsFunctionUnlocked(1)))
+    return lines
+end]],
+    },
+    {
+        id = "IslandCaretaker",
+        title = "Collect from the island's caretaker and granaries",
+        summary = "Collects the crops, leavings and expedition materials that wait, one per call, and entrusts what has no caretaker.",
+        uses = { "Api.Duty.IslandSanctuary.GetPlots", "Api.Duty.IslandSanctuary.GetAnimals", "Api.Duty.IslandSanctuary.GetExpeditions", "Api.Duty.IslandSanctuary.CollectCrops", "Api.Duty.IslandSanctuary.CollectLeavings", "Api.Duty.IslandSanctuary.CollectGranary", "Api.Duty.IslandSanctuary.EntrustPlot", "Api.Duty.IslandSanctuary.EntrustAnimal", "Api.Duty.IslandSanctuary.DismissPlotCare", "Api.Duty.IslandSanctuary.DismissAnimalCare", "Api.Duty.IslandSanctuary.SendExpedition" },
+        example = [[
+-- One command per call: call it about once a second until it returns nil.
+local function CollectNext()
+    local sanctuary = Duty.IslandSanctuary
+    for plot, entry in ipairs(sanctuary.GetPlots() or {}) do
+        if entry.CaretakerYield > 0 then
+            return "crops", sanctuary.CollectCrops(plot, false)
+        end
+    end
+    for _, animal in ipairs(sanctuary.GetAnimals() or {}) do
+        if animal.CareLeavings[1].Count + animal.CareLeavings[2].Count > 0 then
+            return "leavings", sanctuary.CollectLeavings(animal.EntityId)
+        end
+    end
+    for granary, expedition in ipairs(sanctuary.GetExpeditions() or {}) do
+        if #expedition.Items > 0 then
+            return "granary", sanctuary.CollectGranary(granary)
+        end
+    end
+    return nil
+end
+
+-- seedItemId: island seeds in the isleventory. The caretaker costs cowries every day.
+local function EntrustNextPlot(seedItemId)
+    for plot, entry in ipairs(Duty.IslandSanctuary.GetPlots() or {}) do
+        if entry.SeedId == 0 and not entry.IsEntrusted then
+            return Duty.IslandSanctuary.EntrustPlot(plot, seedItemId)
+        end
+    end
+    return false, "NoFreePlot"
+end
+
+local function EntrustNextAnimal()
+    for _, animal in ipairs(Duty.IslandSanctuary.GetAnimals() or {}) do
+        if not animal.IsEntrusted then
+            return Duty.IslandSanctuary.EntrustAnimal(animal.EntityId, 37612) -- Island Sweetfeed
+        end
+    end
+    return false, "NoAnimal"
+end
+
+local function StopCare(plot, entityId)
+    return Duty.IslandSanctuary.DismissPlotCare(plot), Duty.IslandSanctuary.DismissAnimalCare(entityId)
+end
+
+-- areaId: an MJIStockyardManagementArea row, from 0; days: 1 to 7, paid in cowries.
+local function SendGranary(granary, areaId, days)
+    return Duty.IslandSanctuary.SendExpedition(granary, areaId, days)
+end]],
+    },
+    {
+        id = "IslandWorkshops",
+        title = "Plan the island's workshops",
+        summary = "Reads a cycle's agenda, adds or removes a craft and sets the rest cycles.",
+        uses = { "Api.Duty.IslandSanctuary.RequestSchedule", "Api.Duty.IslandSanctuary.GetSchedule", "Api.Duty.IslandSanctuary.ScheduleCraft", "Api.Duty.IslandSanctuary.CancelCraft", "Api.Duty.IslandSanctuary.SetRestCycles" },
+        example = [[
+-- cycle: 0 to 6 this season, 7 to 13 the next. Wait a moment before ReadCycle.
+local function AskCycle(cycle)
+    return Duty.IslandSanctuary.RequestSchedule(cycle)
+end
+
+local function ReadCycle()
+    local lines = {}
+    for _, craft in ipairs(Duty.IslandSanctuary.GetSchedule() or {}) do
+        lines[#lines + 1] = string.format("Workshop %d, hour %d: item %s", craft.Workshop, craft.Hour, tostring(craft.ItemId))
+    end
+    return lines
+end
+
+-- hour: 0 to 23, the first of a cycle is 17; craftObjectId: an MJICraftworksObject row.
+local function SetCraft(workshop, cycle, hour, craftObjectId, wanted)
+    local sanctuary = Duty.IslandSanctuary
+    if wanted then
+        return sanctuary.ScheduleCraft(workshop, cycle, hour, craftObjectId)
+    end
+    return sanctuary.CancelCraft(workshop, cycle, hour, craftObjectId)
+end
+
+-- Rest on the first and the last cycle of both seasons.
+local function RestAtTheEnds()
+    return Duty.IslandSanctuary.SetRestCycles(0, 6, 7, 13)
+end]],
+    },
+    {
+        id = "IslandCrafting",
+        title = "Craft the island's next tool",
+        summary = "Crafts the first tool of the crafting log you do not own and have the materials for, or tells what is missing.",
+        uses = { "Api.Duty.IslandSanctuary.GetRecipes", "Api.Duty.IslandSanctuary.Craft" },
+        example = [[
+local function CraftNextTool()
+    for _, recipe in ipairs(Duty.IslandSanctuary.GetRecipes() or {}) do
+        if recipe.IsTool and not recipe.IsOwned then
+            if recipe.MaxCrafts > 0 then
+                return Duty.IslandSanctuary.Craft(recipe.RecipeId)
+            end
+            for _, material in ipairs(recipe.Materials) do
+                if material.Count < material.Amount then
+                    return false, "NeedsMaterial", material.ItemId, material.Amount - material.Count
+                end
+            end
+        end
+    end
+    return false, "NothingToCraft"
+end]],
+    },
+    {
+        id = "IslandBuildingAndExport",
+        title = "Build on the island and export materials",
+        summary = "Answers the open construction window, and exports a whole tab above a stock you keep.",
+        uses = { "Api.Duty.IslandSanctuary.SelectBuilding", "Api.Duty.IslandSanctuary.ConfirmBuilding", "Api.Duty.IslandSanctuary.CloseBuilding", "Api.Duty.IslandSanctuary.GetBuildingOffer", "Api.Duty.IslandSanctuary.CloseExport", "Api.Duty.IslandSanctuary.SelectExportTab", "Api.Duty.IslandSanctuary.SelectExportItem", "Api.Duty.IslandSanctuary.ConfirmExport", "Api.Duty.IslandSanctuary.SelectBulkExport", "Api.Duty.IslandSanctuary.ConfirmBulkExport", "Api.Duty.IslandSanctuary.CancelExport", "Api.Duty.IslandSanctuary.CancelBulkExport", "Api.Duty.IslandSanctuary.GetExportItems", "Api.Duty.IslandSanctuary.CloseSchedule" },
+        example = [[
+-- The logboard of a building site opens MJIBuilding. Select first, confirm about a second later.
+local function Build(position, confirm)
+    if not confirm then
+        return Duty.IslandSanctuary.SelectBuilding(position)
+    end
+    local offer = Duty.IslandSanctuary.GetBuildingOffer()
+    if not offer then
+        return false, "NoWindow"
+    end
+    if not offer.HasMaterials then
+        return Duty.IslandSanctuary.CloseBuilding()
+    end
+    return Duty.IslandSanctuary.ConfirmBuilding()
+end
+
+-- Call it about once a second while the export window MJIDisposeShop is open; tab: 1 to 4.
+local step = 0
+local function ExportTab(tab, keep)
+    step = step + 1
+    if step == 1 then
+        return Duty.IslandSanctuary.SelectExportTab(tab)
+    elseif step == 2 then
+        return Duty.IslandSanctuary.SelectBulkExport(keep)
+    end
+    if step == 3 then
+        return Duty.IslandSanctuary.ConfirmBulkExport()
+    end
+    step = 0
+    return Duty.IslandSanctuary.CloseExport()
+end
+
+-- One item: open its row, then confirm the quantity.
+local function ExportItem(itemId, quantity)
+    if GameGUI.IsWindowVisible("MJIDisposeShopShipping") then
+        return Duty.IslandSanctuary.ConfirmExport(quantity)
+    end
+    for _, item in ipairs(Duty.IslandSanctuary.GetExportItems() or {}) do
+        if item.ItemId == itemId and item.Count >= quantity then
+            return Duty.IslandSanctuary.SelectExportItem(item.Position)
+        end
+    end
+    return false, "NotFound"
+end
+
+-- Close what is open without exporting.
+local function LeaveExport()
+    if GameGUI.IsWindowVisible("MJIDisposeShopShipping") then
+        return Duty.IslandSanctuary.CancelExport()
+    elseif GameGUI.IsWindowVisible("MJIDisposeShopShippingBulk") then
+        return Duty.IslandSanctuary.CancelBulkExport()
+    elseif GameGUI.IsWindowVisible("MJICraftSchedule") then
+        return Duty.IslandSanctuary.CloseSchedule()
+    end
+    return Duty.IslandSanctuary.CloseExport()
+end]],
+    },
+    {
+        id = "IslandMode",
+        title = "Change the island's mode",
+        summary = "Switches to a mode, with the seeds to sow or the feed to give.",
+        uses = { "Api.Duty.IslandSanctuary.GetMode", "Api.Duty.IslandSanctuary.SetMode" },
+        example = [[
+-- modeId: 0 Free, 1 Gather, 2 Sow, 3 Water, 4 Cull, 5 Capture, 6 Feed, 7 Pet, 8 Beckon.
+-- itemId: the seeds, net or feed the mode uses, nil for the others.
+local function UseIslandMode(modeId, itemId)
+    if Duty.IslandSanctuary.GetMode() == modeId and not itemId then
+        return true, "Already"
+    end
+    return Duty.IslandSanctuary.SetMode(modeId, itemId)
 end]],
     },
     {

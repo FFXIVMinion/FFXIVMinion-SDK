@@ -12,6 +12,33 @@ Parameters, returns and failures: the declarations in `../FFXIVMinion.d.lua` and
 
 ## Recipes
 
+### Abandon a quest or a leve
+
+A function that abandons a journal entry and a check that it left the journal.
+
+Changes game state. Uses `Quest.Abandon`, `Quest.AbandonLeve`, `Quest.IsAccepted`, `Quest.FindLeve`, `Player.GetBusyReason`.
+
+```lua
+-- Progress and the leve's allowance are lost, and nothing asks for confirmation.
+local function Abandon(kind, id)
+    if Player.GetBusyReason() then
+        return false, "Busy" -- the game drops the request during an event
+    end
+    if kind == "leve" then
+        return Quest.AbandonLeve(id)
+    end
+    return Quest.Abandon(id)
+end
+
+-- On an update about a second later.
+local function IsGone(kind, id)
+    if kind == "leve" then
+        return Quest.FindLeve(id) == nil
+    end
+    return not Quest.IsAccepted(id)
+end
+```
+
 ### Aim and shoot in a snipe minigame
 
 One step per update while aiming: aim at the next target not done yet and shoot when ready; a Kind 4 marker on the target means wait.
@@ -169,6 +196,25 @@ elseif Quest.IsAccepted(questId) then
         tostring(work and work:GetVariable(1))))
 else
     log(name .. ": not accepted")
+end
+```
+
+### Decipher a treasure map from the bags
+
+A function that starts deciphering the first solo map in the bags and tells what happened.
+
+Changes game state. Uses `Quest.GetUndecipheredMaps`, `Quest.DecipherTreasureMap`.
+
+```lua
+-- A deciphered map cannot be sold any more, so call it only when the player asked for it.
+local function DecipherSoloMap()
+    for _, map in ipairs(Quest.GetUndecipheredMaps()) do
+        if map.MaxPartySize == 1 then
+            local submitted, status = Quest.DecipherTreasureMap(map.ItemId)
+            return submitted, status -- AlreadyCarried: dig up the deciphered one first
+        end
+    end
+    return false, "NotFound"
 end
 ```
 
@@ -454,6 +500,31 @@ end
 log(string.format("Hunting log of class %d: every entry done (rank %d)", classId, rank))
 ```
 
+### Read the week's Fashion Report
+
+A function that returns the hints per gear slot, asking the server first when it was not asked since login.
+
+Changes game state. Uses `Quest.GetFashionReport`, `GameGUI.OpenFashionReport`.
+
+```lua
+local asked = false
+-- Call it every update until it returns the hints; the Fashion Report window opens once.
+local function FashionHints()
+    local report = Quest.GetFashionReport()
+    if not report then
+        if not asked then
+            asked = GameGUI.OpenFashionReport()
+        end
+        return nil
+    end
+    local hints = {}
+    for _, slot in ipairs(report.Slots) do
+        hints[slot.Slot] = slot.Name -- Head = "Deep Freeze"
+    end
+    return hints, report.Theme, report.HighScore, report.Remaining
+end
+```
+
 ### Show today's allied society dailies
 
 Allowances, each unlocked society's rank and the dailies its givers offer today.
@@ -498,6 +569,25 @@ local function StartLeve(leveId, difficulty, retry)
 end
 ```
 
+### Take every hunt bill on offer
+
+A function that takes one offered bill per call and never replaces a carried one.
+
+Changes game state. Uses `Quest.GetHuntBills`, `Quest.AcceptHuntBill`.
+
+```lua
+-- Call it again after a second until it returns nil: the server answers each bill on its own.
+local function TakeNextHuntBill()
+    for _, bill in ipairs(Quest.GetHuntBills() or {}) do
+        if bill.IsUnlocked and bill.OfferedOrderId and not bill.IsTaken
+            and bill.OfferedOrderId ~= bill.TakenOrderId then -- same ID and not carried: already done
+            return bill.TypeId, Quest.AcceptHuntBill(bill.TypeId)
+        end
+    end
+    return nil
+end
+```
+
 ## Functions
 
 ### `Quest.GetTrackedQuestLevel(index, objective, level)`
@@ -531,7 +621,8 @@ Quest.Snipe.SetAim(state.AimX + 2, state.AimY,
 ## Shown in recipes
 
 - `Quest.IsComplete(questId)`: Whether the quest (Quest row ID) is complete; nil when quest data cannot be read. See recipe "Check where a quest stands".
-- `Quest.IsAccepted(questId)`: Whether the quest (Quest row ID) is in the journal now; nil when quest data cannot be read. See recipe "Check where a quest stands".
+- `Quest.IsAccepted(questId)`: Whether the quest (Quest row ID) is in the journal now; nil when quest data cannot be read. See recipe "Abandon a quest or a leve".
+- `Quest.Abandon(questId)`: Abandons an accepted quest, as the journal does, without its question. See recipe "Abandon a quest or a leve".
 - `Quest.GetSequence(questId)`: See recipe "Check where a quest stands".
 - `Quest.IsDailyQuestCompleted(questId)`: See recipe "Show today's allied society dailies".
 - `Quest.IsLegacyQuestComplete(legacyQuestId)`: Whether a pre-2.0 legacy quest is complete; nil when it cannot be read. See recipe "Check legacy and Crystarium delivery quests".
@@ -562,6 +653,7 @@ Quest.Snipe.SetAim(state.AimX + 2, state.AimY,
 - `Quest.GetActiveLeveMarker()`: The running leve's map marker (a Guide leve's destination). See recipe "Check leve allowances and the running leve".
 - `Quest.InitiateLeve(leveId, difficulty)`: Journal.InitiateLeve for the leve selected in the journal (Agent.QuestJournal). See recipe "Start the selected leve".
 - `Quest.RetryLeve(leveId)`: Journal.RetryLeve for the leve selected in the journal. See recipe "Start the selected leve".
+- `Quest.AbandonLeve(leveId)`: Abandons an accepted levequest, as the journal does, without its question. See recipe "Abandon a quest or a leve".
 - `Api.Quest.HuntingLog:GetCount(entry, objective)`: See recipe "Read the hunting log of the current class".
 - `Quest.GetHuntingLog(index)`: See recipe "Read the hunting log of the current class".
 - `Quest.IterateTrackedQuests()`: Use directly in a for loop: for index, questId, sequence, objectiveCount, currentObjective in Quest.IterateTrackedQuests() do ... end Quests shown in the To-Do list (UIState.QuestTodoList), copied once per update on first use. See recipe "Find where the tracked quests lead".
@@ -575,12 +667,20 @@ Quest.Snipe.SetAim(state.AimX + 2, state.AimY,
 - `Quest.GetScriptText(questId, rowId)`: One row of a quest's script text (the quest's own text sheet), in the game data's language, and the row's key, such as TEXT_LUCKTA301_03952_SAYTODO_000_220 for words the quest wants said. See recipe "Read a word a quest wants said".
 - `Quest.GetNpcQuests(baseId)`: The quests an NPC takes part in (its ENpcBase.ENpcData), the ones it gives first. See recipe "List the quests the target NPC offers now".
 - `Quest.FindQuest(questId)`: Work handle of an accepted quest, or nil. See recipe "Check where a quest stands".
-- `Quest.FindLeve(leveId)`: Work handle of an accepted leve, or nil. See recipe "Find an accepted leve".
+- `Quest.FindLeve(leveId)`: Work handle of an accepted leve, or nil. See recipe "Abandon a quest or a leve".
 - `Quest.FindDailyQuest(questId)`: Work handle of one of today's daily quests, or nil. See recipe "List today's daily quests".
 - `Quest.GetHuntingLogRowId(logIndex, rank, entry)`: MonsterNote row ID of a hunting-log entry: key * 10000 + (rank - 1) * 10 + entry, where the key is the log's ClassJob or 100/200/300 for Grand Company logs. See recipe "Read the hunting log of the current class".
 - `Quest.GetHuntingLogEntry(logIndex, entry)`: Entry of a hunting log's current rank with names, targets and kill counts, as a fresh table; nil when the log is unavailable or completed. See recipe "Read the hunting log of the current class".
 - `Quest.GetHuntOrder(orderId)`: Return the enemies of one hunt bill. See recipe "List hunt bills, Wondrous Tails and the relic book".
 - `Quest.GetHuntBills()`: Return every kind of hunt bill with what the board offers and the kills of the carried bill. See recipe "List hunt bills, Wondrous Tails and the relic book".
+- `Quest.AcceptHuntBill(typeId)`: Take the hunt bill a board offers for one kind, without its window. See recipe "Take every hunt bill on offer".
 - `Quest.GetWondrousTails()`: Return the carried Wondrous Tails journal. See recipe "List hunt bills, Wondrous Tails and the relic book".
+- `Quest.GetFashionReport()`: Return the week's Fashion Report as the server last told it; GameGUI.OpenFashionReport asks. See recipe "Read the week's Fashion Report".
 - `Quest.GetRelicBook()`: Return the open relic book with its progress. See recipe "List hunt bills, Wondrous Tails and the relic book".
 - `Quest.GetTreasureMap()`: Return the carried deciphered treasure map and where its treasure is buried. See recipe "Find where a treasure map's treasure is buried".
+- `Quest.GetUndecipheredMaps()`: List the undeciphered treasure maps in the bags. See recipe "Decipher a treasure map from the bags".
+- `Quest.DecipherTreasureMap(itemId)`: Decipher a treasure map from the bags without the game's windows. See recipe "Decipher a treasure map from the bags".
+
+## No example yet
+
+- `Quest.AbandonHuntBill(typeId)`: Discard the carried hunt bill of one kind; its kills are lost. (Needs API-Lib)

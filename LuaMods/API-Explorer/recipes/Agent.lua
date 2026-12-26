@@ -147,6 +147,35 @@ end
 Event.On(Event.Input.MouseButtonUp, onMouseUp)]],
     },
     {
+        id = "FlagAPlace",
+        title = "Put a flag on the map",
+        summary = "Functions that flag an object's place, open the map on a place, remove the flag and show another zone's map.",
+        uses = { "Agent.Map.SetFlag", "Agent.Map.ShowFlag", "Agent.Map.ClearFlag", "Agent.Map.Open", "World.GetContext" },
+        example = [[
+-- Quietly: the flag shows on the map and minimap, no window opens.
+local function FlagEntity(entity)
+    local zone = World.GetContext() -- nil while a zone loads
+    local x, _, z = entity:GetPosition()
+    if not zone or not x then
+        return false, "Unavailable"
+    end
+    return Agent.Map.SetFlag(zone.TerritoryId, x, z)
+end
+
+-- For the player to see: opens the map on the place, in any zone.
+local function ShowPlace(territoryId, x, z)
+    return Agent.Map.ShowFlag(territoryId, x, z)
+end
+
+local function RemoveFlag()
+    return Agent.Map.ClearFlag()
+end
+
+local function ShowMap(mapId) -- GameData.GetRow("TerritoryType", territoryId).Map is a zone's own map
+    return Agent.Map.Open(mapId)
+end]],
+    },
+    {
         id = "ShowWindow",
         title = "Open and close an agent's window",
         summary = "Functions that open the Duty Support window and close it again.",

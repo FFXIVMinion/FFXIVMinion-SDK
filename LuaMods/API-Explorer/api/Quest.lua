@@ -133,6 +133,15 @@ add("leves", { id = "Quest.RetryLeve", name = "RetryLeve", signature = "Quest.Re
     returns = { row("submitted", "boolean", "Accepted."), row("status", "string", "Submitted, Rejected, Unavailable or NativeFault.") },
     action = "retryLeve", command = true })
 
+add("leves", { id = "Quest.AbandonLeve", name = "AbandonLeve", signature = "Quest.AbandonLeve(leveId: integer): boolean, string",
+    summary = "Abandon an accepted levequest; its allowance is lost.", parameters = { row("leveId", "integer", "Leve row ID.") },
+    returns = { row("submitted", "boolean", "Request sent."), row("status", "string", "Submitted, Rejected (not accepted), Unavailable or NativeFault.") },
+    action = "abandonLeve", command = true, sideEffect = "Removes the levequest from the journal." })
+add("work", { id = "Quest.Abandon", name = "Abandon", signature = "Quest.Abandon(questId: integer): boolean, string",
+    summary = "Abandon an accepted quest; its progress is lost.", parameters = { row("questId", "integer", "Quest row ID or 16-bit ID.") },
+    returns = { row("submitted", "boolean", "Request sent; confirm with Quest.IsAccepted."), row("status", "string", "Submitted, Rejected (not accepted), Unavailable or NativeFault.") },
+    action = "abandon", command = true, sideEffect = "Removes the quest from the journal." })
+
 add("huntingLog", { id = "Quest.GetHuntingLogEntry", name = "GetHuntingLogEntry",
     signature = "Quest.GetHuntingLogEntry(logIndex: integer, entry: integer): Api.Quest.HuntingLogEntry?",
     summary = "One target of a hunting log's current rank, with its name and kills. API-Lib.",
@@ -171,7 +180,7 @@ add("huntingLog", { id = "Quest.GetHuntingLog", name = "GetHuntingLog",
 add("records", { id = "Quest.GetHuntBills", name = "GetHuntBills", signature = "Quest.GetHuntBills(): Api.Quest.HuntBill[]?",
     summary = "Every kind of hunt bill: what the board offers, whether one is carried and its kills. API-Lib.",
     sideEffect = "Lists the kinds, and the enemies of the carried bills.",
-    returns = { row("bills", "Api.Quest.HuntBill[]?", "TypeId, IsWeekly, QuestId, EventItemId, OfferedOrderId, TakenOrderId, IsTaken and Targets; nil without a character.") },
+    returns = { row("bills", "Api.Quest.HuntBill[]?", "TypeId, IsWeekly, IsUnlocked, QuestId, EventItemId, OfferedOrderId, TakenOrderId, IsTaken and Targets; nil without a character.") },
     action = "getHuntBills" })
 add("records", { id = "Quest.GetHuntOrder", name = "GetHuntOrder", signature = "Quest.GetHuntOrder(orderId: integer): Api.Quest.HuntTarget[]",
     summary = "The enemies of one hunt bill, with their zone and area. API-Lib.",
@@ -181,12 +190,25 @@ add("records", { id = "Quest.GetHuntOrder", name = "GetHuntOrder", signature = "
 add("records", { id = "Quest.GetWondrousTails", name = "GetWondrousTails", signature = "Quest.GetWondrousTails(): Api.Quest.WondrousTails?",
     summary = "The Wondrous Tails journal: its duties, seals, second chance points and end. API-Lib.",
     returns = { row("journal", "Api.Quest.WondrousTails?", "Nil without the journal.") }, action = "getWondrousTails" })
+add("records", { id = "Quest.GetFashionReport", name = "GetFashionReport", signature = "Quest.GetFashionReport(): Api.Quest.FashionReport?",
+    summary = "The week's Fashion Report: theme, hints, best score and judgings left. API-Lib.",
+    returns = { row("report", "Api.Quest.FashionReport?", "Nil until GameGUI.OpenFashionReport was answered.") }, action = "getFashionReport" })
 add("records", { id = "Quest.GetRelicBook", name = "GetRelicBook", signature = "Quest.GetRelicBook(): Api.Quest.RelicBook?",
     summary = "The open Trials of the Braves book of a Zodiac weapon with its progress. API-Lib.",
     returns = { row("book", "Api.Quest.RelicBook?", "Enemies, Dungeons, Fates and Leves; nil without a book.") }, action = "getRelicBook" })
 add("records", { id = "Quest.GetTreasureMap", name = "GetTreasureMap", signature = "Quest.GetTreasureMap(): Api.Quest.TreasureMap?",
     summary = "The carried deciphered treasure map and where its treasure is buried. API-Lib.",
     returns = { row("map", "Api.Quest.TreasureMap?", "Nil without one. SpotId 0 also until the map was opened once since login.") }, action = "getTreasureMap" })
+add("records", { id = "Quest.GetUndecipheredMaps", name = "GetUndecipheredMaps", signature = "Quest.GetUndecipheredMaps(): Api.Quest.UndecipheredMap[]",
+    summary = "The undeciphered treasure maps in the bags. API-Lib.",
+    returns = { row("maps", "Api.Quest.UndecipheredMap[]", "ItemId, TreasureHuntRankId, MaxPartySize, ContainerType and Slot.") },
+    action = "getUndecipheredMaps" })
+add("records", { id = "Quest.DecipherTreasureMap", name = "DecipherTreasureMap", signature = "Quest.DecipherTreasureMap(itemId: integer): boolean, string",
+    summary = "Decipher a treasure map from the bags. API-Lib.",
+    parameters = { row("itemId", "integer", "The undeciphered map's Item row ID.") },
+    returns = { row("submitted", "boolean", "Cast started."),
+        row("status", "string", "NotFound, AlreadyCarried with a deciphered map, or a status of Actions.Use.") },
+    action = "decipherTreasureMap", command = true, sideEffect = "The map becomes a key item that cannot be sold." })
 
 add("tracked", { id = "Quest.IterateTrackedQuests", name = "IterateTrackedQuests",
     signature = "for index, questId, sequence, objectiveCount, currentObjective in Quest.IterateTrackedQuests() do ... end",
@@ -506,11 +528,11 @@ local listActions = {
         if not bills then
             return app:ReturnsResult("Quest", "getHuntBills", nil)
         end
-        local result = App.TableResult({ "typeId", "weekly", "offered", "taken", "carried", "target", "killed", "needed", "place" })
+        local result = App.TableResult({ "typeId", "weekly", "unlocked", "offered", "taken", "carried", "target", "killed", "needed", "place" })
         for _, bill in ipairs(bills) do
-            App.AddRow(result, bill.TypeId, bill.IsWeekly, bill.OfferedOrderId, bill.TakenOrderId, bill.IsTaken)
+            App.AddRow(result, bill.TypeId, bill.IsWeekly, bill.IsUnlocked, bill.OfferedOrderId, bill.TakenOrderId, bill.IsTaken)
             for _, target in ipairs(bill.Targets) do
-                App.AddRow(result, bill.TypeId, nil, nil, nil, nil, target.Name, target.Killed, target.Needed, target.PlaceName)
+                App.AddRow(result, bill.TypeId, nil, nil, nil, nil, nil, target.Name, target.Killed, target.Needed, target.PlaceName)
             end
         end
         return result
@@ -537,6 +559,19 @@ local listActions = {
         end
         return result
     end },
+    getFashionReport = { "Quest.GetFashionReport", function(app)
+        local report = Quest.GetFashionReport()
+        if not report then
+            return app:ReturnsResult("Quest", "getFashionReport", nil)
+        end
+        local result = App.TableResult({ "slot", "themeId", "name" })
+        App.AddRow(result, "week", report.ThemeId, report.Theme)
+        App.AddRow(result, "best score", report.HighScore, report.Remaining .. " judgings left")
+        for _, slot in ipairs(report.Slots) do
+            App.AddRow(result, slot.Slot, slot.ThemeId, slot.Name)
+        end
+        return result
+    end },
     getRelicBook = { "Quest.GetRelicBook", function(app)
         local book = Quest.GetRelicBook()
         if not book then
@@ -550,6 +585,14 @@ local listActions = {
             for _, objective in ipairs(book[kind]) do
                 App.AddRow(result, kind, objective.Name, objective.IsComplete)
             end
+        end
+        return result
+    end },
+    getUndecipheredMaps = { "Quest.GetUndecipheredMaps", function()
+        local result = App.TableResult({ "itemId", "rankId", "partySize", "container", "slot" })
+        result.empty = "No undeciphered map in the bags."
+        for _, map in ipairs(Quest.GetUndecipheredMaps()) do
+            App.AddRow(result, map.ItemId, map.TreasureHuntRankId, map.MaxPartySize, map.ContainerType, map.Slot)
         end
         return result
     end },
@@ -621,8 +664,14 @@ function QuestApiExplorer.Execute(app, state, action)
         returns("Quest.GetAlliedSocietyRank", Quest.GetAlliedSocietyRank, state.number)
     elseif action == "initiateLeve" then
         returns("Quest.InitiateLeve", Quest.InitiateLeve, state.number, state.difficulty)
+    elseif action == "decipherTreasureMap" then
+        returns("Quest.DecipherTreasureMap", Quest.DecipherTreasureMap, state.number)
     elseif action == "retryLeve" then
         returns("Quest.RetryLeve", Quest.RetryLeve, state.number)
+    elseif action == "abandon" then
+        returns("Quest.Abandon", Quest.Abandon, state.number)
+    elseif action == "abandonLeve" then
+        returns("Quest.AbandonLeve", Quest.AbandonLeve, state.number)
     elseif action == "snipeAimNext" then
         returns("Quest.Snipe.AimAt", function()
             local snipe = Quest.Snipe.GetState()
@@ -650,11 +699,14 @@ group.inputs = {
     customDeliveryClient = number("clientId", "SatisfactionNpc row ID, 1 to 12"),
     huntingLogEntries = number("logIndex", "0 to 11"),
     getHuntOrder = number("orderId", "MobHuntOrder row ID"),
+    decipherTreasureMap = number("itemId", "Item row ID of an undeciphered map"),
     getSteps = number("questId", "Quest row ID or 16-bit ID"),
     getScriptText = number("questId", "Quest row ID or 16-bit ID"),
     getNpcQuests = number("baseId", "ENpcBase row ID"),
     GetQuestName = number("questId", "Quest row ID or 16-bit ID"),
     retryLeve = number("leveId", "Leve row ID"),
+    abandonLeve = number("leveId", "Leve row ID"),
+    abandon = number("questId", "Quest row ID or 16-bit ID"),
     initiateLeve = {
         { key = "number", label = "leveId", type = "int", tooltip = "Leve row ID" },
         { key = "difficulty", label = "difficulty", type = "int", tooltip = "0 to the journal maximum" },

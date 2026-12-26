@@ -88,6 +88,10 @@ add("actions", "Actions.GetGauge", "GetGauge", "function",
     "The current job's gauge: one reused handle with a named property per value (gauge.SoulVoice). " ..
         "Properties of other jobs are nil. Shown for your job.", nil,
     { row("gauge", "Api.JobGauge?", "Reused handle, or nil while the job has no gauge.") }, nil, "gauge")
+add("actions", "Actions.GetLimitBreak", "GetLimitBreak", "function",
+    "Actions.GetLimitBreak(): Api.LimitBreak?",
+    "The party's limit gauge, or your own in PvP; nil without a gauge.", nil,
+    { row("gauge", "Api.LimitBreak?", "New table: Level, Bars, Units, UnitsPerBar, IsPvP.") }, nil, "limitBreak")
 add("actions", "Actions.GaugeFields", "GaugeFields", "read-only table",
     "Actions.GaugeFields: table<integer, string[]>",
     "Gauge property names per ClassJob row, in game order. Timers are milliseconds, flags raw bit fields.", nil,
@@ -96,9 +100,10 @@ add("actions", "Actions.CancelCast", "CancelCast", "function",
     "Actions.CancelCast(): boolean, string", "Request cast cancellation.", nil,
     { row("submitted", "boolean", "Request sent."), row("result", "string", "Submitted or Unavailable.") }, "cancelCast")
 add("actions", "Actions.Use", "Use", "function",
-    "Actions.Use(actionType: integer, actionId: integer, target?: Api.Entity|integer): boolean, string",
+    "Actions.Use(actionType: integer, actionId: integer, target?: Api.Entity|integer, extraParam?: integer): boolean, string",
     "Uses an action. Without a target the game uses you, where the action allows it.",
-    { typeId, actionId, commandTarget }, commandResult, "use")
+    { typeId, actionId, commandTarget, row("extraParam", "integer?", "The action's extra number, such as a map's place for Decipher; default 0.") },
+    commandResult, "use")
 add("actions", "Actions.GetJobKit", "GetJobKit", "function",
     "Actions.GetJobKit(classJobId?: integer, pvp?: boolean): Api.JobKitAction[]?",
     "The actions of a job with their tags, sorted by level: job and role actions and follow-ups " ..
@@ -128,6 +133,15 @@ blueMage.children = { {
     summary = "Blue Mage spell ID in slot 1 to Actions.BlueMage.SlotCount.",
     parameters = { row("slot", "integer", "Slot, 1 to Actions.BlueMage.SlotCount.") },
     returns = { row("actionId", "integer?", "Spell ID, zero when empty, nil when unavailable.") }, action = "blueMageSlot",
+}, {
+    id = "Actions.BlueMage.SetSpells", name = "SetSpells", kind = "function",
+    signature = "Actions.BlueMage.SetSpells(spells: integer[]): boolean, string, integer?",
+    summary = "Replace the active Blue Mage spells. API-Lib.",
+    sideEffect = "Changes the active spells; slots after the list become empty.",
+    parameters = { row("spells", "integer[]", "Learned spells (Action row IDs) in slot order.") },
+    returns = { row("submitted", "boolean", "The game took the spells."),
+        row("status", "string", "Submitted, WrongJob, InCombat, NotLearned, Unavailable or NativeFault."),
+        row("actionId", "integer?", "The spell that is not learned.") }, action = "blueMageSetSpells",
 } }
 
 local beastmaster = add("actions", "Actions.Beastmaster", "Beastmaster", "table",
@@ -472,6 +486,7 @@ function ActionsApiExplorer.Create(app, state)
     state.actionLabel = ""
     state.dutySlot = 1
     state.blueMageSlot = 1
+    state.blueMageSpells = ""
     state.petSlot, state.petId = 1, 1
     state.petFirst, state.petSecond, state.petThird = 0, 0, 0
     state.cooldownGroup = 0
@@ -517,6 +532,7 @@ function ActionsApiExplorer.Apply(app, state, pending)
     local maxPetId = Actions.Beastmaster.MaxPetId
     local petSlots = Actions.Beastmaster.SlotCount
     if pending.dutySlot ~= nil then state.dutySlot = clampSlot(pending.dutySlot, 2) end
+    if pending.blueMageSpells ~= nil then state.blueMageSpells = pending.blueMageSpells end
     if pending.blueMageSlot ~= nil then state.blueMageSlot = clampSlot(pending.blueMageSlot, Actions.BlueMage.SlotCount or 24) end
     if pending.petSlot ~= nil then state.petSlot = clampSlot(pending.petSlot, petSlots) end
     if pending.petId ~= nil then state.petId = clampSlot(pending.petId, maxPetId) end
@@ -570,6 +586,9 @@ local function refreshActionsSection(app)
         return table.concat(parts, ", ")
     end)
     app.live.gauge = gaugeOk and gaugeText or App.FormatResult(gaugeText)
+    local limitOk, limit = app:CheckedCall("Actions", "Actions.GetLimitBreak", Actions.GetLimitBreak)
+    app.live.limitBreak = not limitOk and App.FormatResult(limit) or not limit and "nil"
+        or string.format("level %d, %d of %d x %d%s", limit.Level, limit.Units, limit.Bars, limit.UnitsPerBar, limit.IsPvP and ", PvP" or "")
     local jobs = 0
     for _ in pairs(Actions.GaugeFields) do jobs = jobs + 1 end
     app.live.gaugeFields = tostring(jobs) .. " jobs"
@@ -779,6 +798,14 @@ local function runActionMethod(app, state, action)
         return ok and app:ReturnsResult("Actions", action, value and value > 0 and (tostring(value) .. " (" .. actionName(value) .. ")") or value)
             or App.FormatResult(value)
     end
+    if action == "blueMageSetSpells" then
+        local spells = {}
+        for id in state.blueMageSpells:gmatch("%d+") do
+            spells[#spells + 1] = tonumber(id)
+        end
+        local ok, submitted, status, missing = app:CheckedCall("Actions", "Actions.BlueMage.SetSpells", Actions.BlueMage.SetSpells, spells)
+        return ok and app:ReturnsResult("Actions", action, submitted, status, missing) or App.FormatResult(submitted)
+    end
     if action == "cooldownDetail" then
         local ok, active, elapsed, total, cooldownAction = app:CheckedCall("Actions",
             "Actions.GetCooldownGroupDetail", Actions.GetCooldownGroupDetail, state.cooldownGroup)
@@ -886,6 +913,7 @@ group.inputs = {
     dutyAction = { dutySlotInput },
     dutyCharges = { dutySlotInput },
     blueMageSlot = { intInput("blueMageSlot", "slot", "1 to Actions.BlueMage.SlotCount") },
+    blueMageSetSpells = { { key = "blueMageSpells", label = "spells", type = "text", hint = "11385, 11383", tooltip = "Action row IDs in slot order" } },
     cooldownDetail = { intInput("cooldownGroup", "group", "Recast group ID, 0 to 255") },
     iterate = { { key = "queryPreset", label = "query", type = "choice", options = queryPresetLabels,
         tooltip = "An example query; the Example above shows how to build one" } },

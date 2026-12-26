@@ -60,6 +60,14 @@ log(string.format("Gearsets: %d saved, equipped %s with main hand %s; %s", #save
 
 - `Api.Gearset:GetItem(position)`: Return one saved item by equipment position. See recipe "List the saved gearsets".
 - `Gearsets.Get(gearset)`: Return the handle of a saved gearset, or nil while the slot is empty or unavailable. See recipe "Change job by gearset".
-- `Gearsets.GetCurrent()`: Return the handle of the equipped gearset, or nil while none is equipped or unavailable. See recipe "Change job by gearset".
+- `Gearsets.GetCurrent()`: Return the handle of the equipped gearset, or nil while none is equipped or unavailable. See recipe "Fill a glamour plate" in `Glamour.md`.
 - `Gearsets.Equip(gearset)`: Equip one gearset with its linked glamour plate. See recipe "Change job by gearset".
 - `Gearsets.Update(gearset)`: Save the currently worn gear into a gearset. See recipe "Change job by gearset".
+- `Gearsets.SetGlamourPlate(gearset, plate)`: Link a glamour plate to a gearset; Gearsets.Equip then applies it where the game allows plates. See recipe "Fill a glamour plate" in `Glamour.md`.
+
+## No example yet
+
+- `Gearsets.Create()`: Save the currently worn gear as a new gearset, named after the job.
+- `Gearsets.Delete(gearset)`: Delete a gearset and the hotbar slots that show it.
+- `Gearsets.Rename(gearset, name)`
+- `Gearsets.Move(gearset, to)`: Change a gearset's number.

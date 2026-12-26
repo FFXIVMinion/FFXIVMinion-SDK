@@ -267,7 +267,7 @@ end
 
 local moveResult = {
     row("submitted", "boolean", "Game accepted request."),
-    row("status", "string", "Submitted, Rejected, Stale, Unavailable (a saddlebag while its window is closed) or NativeFault."),
+    row("status", "string", "Submitted, Rejected, Stale, Unavailable (a saddlebag, retainer or company chest while its window is closed) or NativeFault."),
     row("result", "integer?", "Native result code; nil when the game was not called."),
 }
 local commands = {
@@ -279,11 +279,12 @@ local commands = {
     { "Sort", "Inventory.Sort(containerType: integer): boolean, string", "Sort the selected container.",
       { containerParameter }, { row("submitted", "boolean", "Request submitted."),
         row("status", "string", "Submitted, Unavailable or NativeFault.") } },
-    { "MoveItem", "Inventory.MoveItem(sourceType: integer, sourceSlot: integer, destinationType: integer, destinationSlot: integer): boolean, string, integer?",
+    { "MoveItem", "Inventory.MoveItem(sourceType: integer, sourceSlot: integer, destinationType: integer, destinationSlot: integer, quantity?: integer): boolean, string, integer?",
       "Move the selected slot to a destination.",
       { row("sourceType", "integer", "Selected container."), row("sourceSlot", "integer", "Selected native slot."),
         row("destinationType", "integer", "Destination InventoryType."),
-        row("destinationSlot", "integer", "Destination native slot.") }, moveResult },
+        row("destinationSlot", "integer", "Destination native slot."),
+        row("quantity", "integer?", "Free Company chest only: part of the stack; this page moves the whole stack.") }, moveResult },
     { "OpenSaddlebags", "Inventory.OpenSaddlebags(): boolean, string",
       "Open the saddlebag window as the Chocobo Saddlebag main command does.", nil,
       { row("submitted", "boolean", "True also while it is open."), row("status", "string", "Submitted, Unavailable or NativeFault.") } },
@@ -297,6 +298,37 @@ for _, spec in ipairs(commands) do
     local member = add("commands", "Inventory." .. spec[1], "function", spec[2], spec[3],
         spec[4], spec[5], spec[1])
     member.sideEffect = spec[3]
+    member.command = true
+end
+
+add("commands", "Inventory.GetWeeklyTomestones", "function", "Inventory.GetWeeklyTomestones(): { ItemId: integer, Acquired: integer, Limit: integer }?",
+    "The tomestone with a weekly limit: what was got since the weekly reset, and the limit.", nil,
+    { row("tomestones", "{ ItemId, Acquired, Limit }?", "New table; nil without a character.") }, "GetWeeklyTomestones")
+add("commands", "Inventory.GetRememberedStorages", "function", "Inventory.GetRememberedStorages(): Api.Inventory.RememberedStorage[]?",
+    "The saddlebags, glamour dresser and retainers with their items, without opening them.", nil,
+    { row("storages", "Api.Inventory.RememberedStorage[]?", "Kind, RetainerId, IsCurrent, Items and Worn of each; nil without a character.") },
+    "GetRememberedStorages")
+add("commands", "Inventory.FindRemembered", "function", "Inventory.FindRemembered(itemId: integer, hq?: boolean): Api.Inventory.RememberedPlace[], integer",
+    "Which of the remembered storages hold an item. API-Lib.",
+    { row("itemId", "integer", "Base Item ID."), row("hq", "boolean?", "Filter by HQ state; nil does not filter.") },
+    { row("places", "Api.Inventory.RememberedPlace[]", "Kind, RetainerId, IsCurrent and Quantity of each storage that has it."), row("total", "integer", "Units in all of them.") },
+    "FindRemembered")
+add("commands", "Inventory.GetFreeCompanyChest", "function", "Inventory.GetFreeCompanyChest(): Api.Inventory.FreeCompanyChest?",
+    "The Free Company chest: your access to each part, whether it is loaded, and its gil.", nil,
+    { row("chest", "Api.Inventory.FreeCompanyChest?", "Containers (Type, Access, IsLoaded), Gil and IsBusy; nil while the chest window is closed.") },
+    "GetFreeCompanyChest")
+add("commands", "Inventory.GetFreeCompanyChestHistory", "function", "Inventory.GetFreeCompanyChestHistory(): Api.Inventory.FreeCompanyChestEntry[]?",
+    "What members put into and took out of the Free Company chest, newest first.", nil,
+    { row("entries", "Api.Inventory.FreeCompanyChestEntry[]?", "Container, ItemId (1 is gil), Quantity, IsHQ, IsDeposit, Name and Date; nil while the history window is closed.") },
+    "GetFreeCompanyChestHistory")
+for _, spec in ipairs({
+    { "DepositFreeCompanyChestGil", "Put gil into the Free Company chest." },
+    { "WithdrawFreeCompanyChestGil", "Take gil out of the Free Company chest." },
+}) do
+    local member = add("commands", "Inventory." .. spec[1], "function", "Inventory." .. spec[1] .. "(gil: integer): boolean, string", spec[2],
+        { row("gil", "integer", "At least 1.") },
+        { row("submitted", "boolean", "Request submitted."), row("status", "string", "Submitted, Unavailable or NativeFault.") }, spec[1])
+    member.sideEffect = spec[2]
     member.command = true
 end
 
@@ -542,6 +574,7 @@ function InventoryApiExplorer.Create(app, state)
     state.destinationType = InventoryType.Inventory1
     state.destinationSlot = 0
     state.quantity = 1
+    state.gil = 1
     state.useDarkMatter = true
     state.transmutationIndex = 1
     state.choiceItemId = 5111
@@ -946,6 +979,65 @@ function InventoryApiExplorer.Execute(app, state, action)
             end
             return result
         end)
+    elseif action == "GetWeeklyTomestones" then
+        list("Inventory.GetWeeklyTomestones", function()
+            local tomestones = Inventory.GetWeeklyTomestones()
+            if not tomestones then
+                return app:ReturnsResult("Inventory", action, nil)
+            end
+            local result = App.TableResult({ "ItemId", "Acquired", "Limit" })
+            App.AddRow(result, tostring(tomestones.ItemId) .. " (" .. tostring(Items.GetItemName(tomestones.ItemId)) .. ")", tomestones.Acquired, tomestones.Limit)
+            return result
+        end)
+    elseif action == "GetRememberedStorages" then
+        list("Inventory.GetRememberedStorages", function()
+            local storages = Inventory.GetRememberedStorages()
+            if not storages then
+                return app:ReturnsResult("Inventory", action, nil)
+            end
+            local result = App.TableResult({ "Kind", "RetainerId", "IsCurrent", "Items", "Worn" })
+            for _, storage in ipairs(storages) do
+                App.AddRow(result, storage.Kind, storage.RetainerId, storage.IsCurrent, #storage.Items, storage.Worn and #storage.Worn)
+            end
+            return result
+        end)
+    elseif action == "FindRemembered" then
+        list("Inventory.FindRemembered", function()
+            local places, total = Inventory.FindRemembered(state.choiceItemId, optionalFlag(state.qualityIndex))
+            local result = App.TableResult({ "Kind", "RetainerId", "IsCurrent", "Quantity" })
+            for _, place in ipairs(places) do
+                App.AddRow(result, place.Kind, place.RetainerId, place.IsCurrent, place.Quantity)
+            end
+            App.AddRow(result, "total", "", "", total)
+            return result
+        end)
+    elseif action == "GetFreeCompanyChest" then
+        list("Inventory.GetFreeCompanyChest", function()
+            local chest = Inventory.GetFreeCompanyChest()
+            if not chest then
+                return app:ReturnsResult("Inventory", action, nil)
+            end
+            local result = App.TableResult({ "Type", "Access", "IsLoaded" })
+            for _, container in ipairs(chest.Containers) do
+                App.AddRow(result, container.Type, container.Access, container.IsLoaded)
+            end
+            App.AddRow(result, "Gil", tostring(chest.Gil), "IsBusy " .. tostring(chest.IsBusy))
+            return result
+        end)
+    elseif action == "GetFreeCompanyChestHistory" then
+        list("Inventory.GetFreeCompanyChestHistory", function()
+            local entries = Inventory.GetFreeCompanyChestHistory()
+            if not entries then
+                return app:ReturnsResult("Inventory", action, nil)
+            end
+            local result = App.TableResult({ "Container", "ItemId", "Quantity", "IsHQ", "IsDeposit", "Name", "Date" })
+            for _, entry in ipairs(entries) do
+                App.AddRow(result, entry.Container, entry.ItemId, entry.Quantity, entry.IsHQ, entry.IsDeposit, entry.Name, entry.Date)
+            end
+            return result
+        end)
+    elseif action == "DepositFreeCompanyChestGil" or action == "WithdrawFreeCompanyChestGil" then
+        returns("Inventory." .. action, Inventory[action], state.gil)
     elseif action == "SetOnceOrder" then
         returns("Inventory.SetOnceOrder", Inventory.SetOnceOrder, state.choiceItemId, false,
             state.quantity, oncePlaces[state.oncePlaceIndex + 1])
@@ -1047,6 +1139,7 @@ local collectableInput = { key = "collectableIndex", label = "collectable", type
 local choiceItemInput = { key = "choiceItemId", label = "itemId", type = "int", tooltip = "Item row ID" }
 local darkMatterInput = { key = "useDarkMatter", label = "useDarkMatter", type = "bool" }
 local quantityInput = { key = "quantity", label = "quantity", type = "int" }
+local gilInput = { key = "gil", label = "gil", type = "int" }
 group.inputs = {
     getSlot = { { key = "slot", label = "slot", type = "int", tooltip = "Native slot, from 0; the Item section uses the same slot" } },
     freeSlots = { scopeInput },
@@ -1068,8 +1161,11 @@ group.inputs = {
         { key = "destinationSlot", label = "destinationSlot", type = "int", tooltip = "Native slot, from 0" },
     },
     SplitItem = { quantityInput },
+    DepositFreeCompanyChestGil = { gilInput },
+    WithdrawFreeCompanyChestGil = { gilInput },
     IsCraftingMaterial = { choiceItemInput },
     GetItemChoice = { choiceItemInput },
+    FindRemembered = { choiceItemInput, qualityInput },
     SetItemChoice = { choiceItemInput, { key = "itemChoiceIndex", label = "choice", type = "choice", options = itemChoices } },
     SetOnceOrder = { choiceItemInput, quantityInput, { key = "oncePlaceIndex", label = "place", type = "choice", options = oncePlaces } },
 }

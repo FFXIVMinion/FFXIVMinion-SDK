@@ -214,8 +214,8 @@ log(string.format("Exchange: %d offers, %d seal offers for %s; %s costs %s, NPC 
     {
         id = "OpenShopOffers",
         title = "Read the open shop's offers",
-        summary = "What the open gil shop, currency shop or gear exchange shows, position by position.",
-        uses = { "Shop.GetGilShop", "Shop.GetExchangeShop", "Shop.GetInclusionShop", "Api.GilShop:GetOffer",
+        summary = "What the open gil shop, currency shop, gear exchange or free shop shows, position by position.",
+        uses = { "Shop.GetGilShop", "Shop.GetExchangeShop", "Shop.GetInclusionShop", "Shop.GetFreeShop", "Api.GilShop:GetOffer",
             "Api.ExchangeShop:GetOffer", "Api.ExchangeShopOffer:GetReceive", "Api.ExchangeShopOffer:GetCost" },
         safe = true,
         expect = "^Shop: ",
@@ -223,6 +223,7 @@ log(string.format("Exchange: %d offers, %d seal offers for %s; %s costs %s, NPC 
 local gil = Shop.GetGilShop()
 local exchange = Shop.GetExchangeShop()
 local inclusion = Shop.GetInclusionShop()
+local free = Shop.GetFreeShop()
 if gil then
     local offer = gil:GetOffer(1)
     log(string.format("Shop: gil shop, %d offers; first %s for %s gil", gil.OfferCount or 0,
@@ -240,6 +241,10 @@ elseif exchange then
 elseif inclusion then
     log(string.format("Shop: gear exchange, tab %d of %d, series %d, %d rows", inclusion.CurrentTab,
         inclusion.TabCount, inclusion.CurrentSeries, inclusion.RowCount))
+elseif free then
+    local item = free.Items[1]
+    log(string.format("Shop: free shop, %d items; first %s%s", #free.Items,
+        Items.GetItemName(item and item.ItemId or 0) or "-", item and item.IsLocked and " (locked)" or ""))
 else
     log("Shop: no shop window open")
 end]],

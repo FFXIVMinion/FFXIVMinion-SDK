@@ -12,6 +12,32 @@ Parameters, returns and failures: the declarations in `../FFXIVMinion.d.lua` and
 
 ## Recipes
 
+### Keep an eye on someone with the focus target
+
+Functions that focus an object while your target stays free, read the cast of the focused one, and clear the focus.
+
+Changes game state. Uses `Target.SetFocus`, `Target.GetFocus`, `Target.ClearFocus`.
+
+```lua
+local function Watch(entity)
+    return Target.SetFocus(entity) -- Rejected: the game does not let you target it now
+end
+
+-- The action the focused enemy casts, or nil. The focus empties when the object leaves.
+local function WatchedCast()
+    local focus = Target.GetFocus()
+    local casting, actionId
+    if focus then
+        casting, actionId = focus:GetCastInfo()
+    end
+    return casting and actionId or nil
+end
+
+local function StopWatching()
+    return Target.ClearFocus()
+end
+```
+
 ### Show every kind of target
 
 The hard, soft and focus targets and what the mouse points at, in the world, on a nameplate or in the party list.
@@ -97,12 +123,14 @@ end
 
 - `Target.Get()`: Returns your target, or nil. See recipe "Read what the target is casting and where it moves" in `Entities.md`.
 - `Target.GetSoft()`: Returns your soft target, or nil. See recipe "Show every kind of target".
-- `Target.GetFocus()`: Returns your focus target, or nil. See recipe "Show every kind of target".
+- `Target.GetFocus()`: Returns your focus target, or nil. See recipe "Keep an eye on someone with the focus target".
 - `Target.GetMouseOver()`: Returns the object under the mouse, or nil. See recipe "Show every kind of target".
 - `Target.GetMouseOverNameplate()`: Returns the nameplate under the mouse, or nil. See recipe "Show every kind of target".
 - `Target.GetPartyListMouseOver()`: Returns the party list member under the mouse, or nil. See recipe "Show every kind of target".
 - `Target.Clear()`: Clears your target. See recipe "Target the nearest NPC with a name".
 - `Target.Set(target, requireOnScreen, requireOnScreenOrLineOfSight)`: Sets your target. See recipe "Target the nearest NPC with a name".
+- `Target.SetFocus(target)`: Sets your focus target; your target stays. See recipe "Keep an eye on someone with the focus target".
+- `Target.ClearFocus()`: Clears your focus target. See recipe "Keep an eye on someone with the focus target".
 - `Target.Interact(target, checkLineOfSight)`: Interacts with an object. See recipe "Talk to an NPC".
 
 ## No example yet

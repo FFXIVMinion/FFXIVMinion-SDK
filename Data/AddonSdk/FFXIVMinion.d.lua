@@ -1105,6 +1105,15 @@ local ActionBlueMage = {}
 ---@return integer? actionId
 function ActionBlueMage.GetSlot(slot) end
 
+---Replaces the active Blue Mage spells, as a player as Blue Mage and out of combat. The
+---server confirms later; read GetSlot. API-Lib helper.
+---@param spells integer[] Action row IDs in slot order, up to SlotCount; the slots after the list become empty.
+---@return boolean submitted
+---@return string status Submitted, WrongJob, InCombat, NotLearned, Unavailable or NativeFault.
+---@return integer? actionId The spell that is not learned.
+---@raise string # For more than SlotCount entries, an ID that is no Blue Mage spell or a spell listed twice.
+function ActionBlueMage.SetSpells(spells) end
+
 ---The current job's gauge. One reused handle: every property is nil unless the gauge
 ---belongs to one of the jobs named after it. Values are copied once per update. Field
 ---meanings are not all live verified; KinshipState is the
@@ -1314,13 +1323,15 @@ function Actions.Iterate(query) end
 function Actions.GetHotbarActions() end
 
 ---Uses an action. Without a target the game chooses: actions that can target you or need no
----target go on you. Items use any inventory slot that holds them.
+---target go on you. Items use any inventory slot that holds them. ActionType.MainCommand
+---opens no window: use GameGUI.RunMainCommand.
 ---@param actionType integer An ActionType value.
 ---@param actionId integer Action ID.
 ---@param target? integer|Api.Entity Game object ID or Entity; nil lets the game choose (you, where the action allows it).
+---@param extraParam? integer The game's extra number of the action, such as a map's place for Decipher; default 0.
 ---@return boolean submitted
 ---@return string status Submitted, Rejected or Unavailable.
-function Actions.Use(actionType, actionId, target) end
+function Actions.Use(actionType, actionId, target, extraParam) end
 
 ---Plays the press animation on hotbar slots (hotbars 1 to 10) that hold the action, also
 ---through its trait upgrade. Does not use it; cross hotbars are not pulsed. Actions.Use does
@@ -1429,6 +1440,18 @@ function Actions.GetQueued() end
 ---gauge (base classes) or no character is loaded. Read values by name: gauge.SoulVoice.
 ---@return Api.JobGauge? gauge
 function Actions.GetGauge() end
+
+---@class Api.LimitBreak
+---@field Level integer # Full bars: the limit break you can use now, 0 to Bars.
+---@field Bars integer # Bars the gauge has: 1 in a light party, up to 3.
+---@field Units integer # Filled units over all bars.
+---@field UnitsPerBar integer
+---@field IsPvP boolean # Your own PvP gauge instead of the party's.
+
+---The limit gauge, a new table each call. Use a limit break with
+---Actions.Use(ActionType.GeneralAction, 3, target).
+---@return Api.LimitBreak? gauge Nil without a gauge, as when alone.
+function Actions.GetLimitBreak() end
 
 ---Returns the duty action ID for a slot, or nil when unavailable or past the current duty's slots.
 ---@param slot integer Duty action slot, 1 and up (normally 1 or 2).
@@ -1769,6 +1792,7 @@ ValueCompare = {}
 ---@field FateId integer?
 ---@field EventId integer? # The object's event handler: EventHandlerContent in the high 16 bits, its row in the low 16 (0x80030004: the instance content director of InstanceContent 4, Sastasha); 0 for none.
 ---@field EventState integer?
+---@field NamePlateIconId integer? # Icon over the name, 0 without one. An NPC's quest marker is a row of the EventIconType sheet: NpcIconAvailable + 1 to IconRange, or NpcIconInvalid + 1 to IconRange while you do not qualify (71221 a side quest, 71201 the main scenario, 71341 a feature quest).
 ---@field IsVisible boolean? # The game draws the object (its render flags are 0); an enemy can be present and targetable-off yet hidden.
 ---@field TreasureState integer? # Coffer state of an ObjectKind.Treasure object: 0 unopened, 1 opening, 2 opened, 3 changing, 4 fading out, 5 faded out. Nil for other objects.
 ---@field IsOnScreen boolean?
@@ -2041,6 +2065,61 @@ ReviveState = {}
 ---@return Api.Player.Companion? companion
 function Player.GetCompanion() end
 
+---The chocobo companion as the game keeps it, summoned or not.
+---@class Api.Player.CompanionDetails
+---@field Name string
+---@field Rank integer
+---@field Stars integer # Ranks above the normal highest one, from training.
+---@field CurrentXP integer # XP of the current rank.
+---@field SkillPoints integer # Unspent.
+---@field DefenderLevel integer
+---@field AttackerLevel integer
+---@field HealerLevel integer
+---@field HeadBardingId integer # BuddyEquip row ID; 0 without one.
+---@field BodyBardingId integer
+---@field LegsBardingId integer
+---@field StainId integer # Stain row ID of the plumage.
+
+---@return Api.Player.CompanionDetails? details # New table; nil without a companion.
+function Player.GetCompanionDetails() end
+
+---@class Api.CompanionSkill
+---@field Defender 0
+---@field Attacker 1
+---@field Healer 2
+---@type Api.CompanionSkill
+CompanionSkill = {}
+
+---CompanionSkill names by value.
+---@type table<integer, string>
+CompanionSkillNames = {}
+
+---@class Api.CompanionBardingSlot
+---@field Head 0
+---@field Body 1
+---@field Legs 2
+---@type Api.CompanionBardingSlot
+CompanionBardingSlot = {}
+
+---CompanionBardingSlot names by value.
+---@type table<integer, string>
+CompanionBardingSlotNames = {}
+
+---Learns the next level of a companion skill, up to 10. A level costs as many skill
+---points as its number; a spent point comes back only with an item. Confirm with
+---Player.GetCompanionDetails.
+---@param skill integer CompanionSkill.
+---@return boolean submitted
+---@return string status Submitted, Rejected (at level 10 or too few points), Unavailable or NativeFault.
+function Player.LearnCompanionSkill(skill) end
+
+---Puts a barding on the companion.
+---@param slot integer CompanionBardingSlot.
+---@param bardingId integer BuddyEquip row ID; 0 takes the slot's barding off.
+---@return boolean submitted
+---@return string status Submitted, Rejected (barding not unlocked, not for this slot, or of another Grand Company), Unavailable or NativeFault.
+function Player.SetCompanionBarding(slot, bardingId) end
+
 ---@return integer? itemLevel Current item level.
 function Player.GetItemLevel() end
 
@@ -2074,17 +2153,149 @@ function Player.GetGrandCompany() end
 
 ---@class Api.FreeCompany
 ---@field Id string Decimal digits; the ID does not fit a Lua number.
----@field Name string
+---@field Name string Empty for a name over 22 bytes until Player.RequestFreeCompany was answered.
+---@field Tag string? Without its brackets; nil until Player.RequestFreeCompany was answered.
+---@field Credits integer? Company credits; nil until Player.RequestFreeCompany was answered.
+---@field Reputation integer? Standing with its Grand Company, 0 to 8 (Allied); nil until Player.RequestFreeCompany was answered.
+---@field OwnRankId integer Your rank in the company; 0 is the master.
+---@field OwnRankName string Name of your rank.
 ---@field MasterName string Character name of the company master.
 ---@field GrandCompany integer GrandCompany row ID the company is allied with.
 ---@field Rank integer
----@field OnlineMembers integer Can be out of date; opening the Free Company window refreshes it.
----@field TotalMembers integer Can be out of date; opening the Free Company window refreshes it.
+---@field OnlineMembers integer Can be out of date; Player.RequestFreeCompany refreshes it.
+---@field TotalMembers integer Can be out of date; Player.RequestFreeCompany refreshes it.
 ---@field HasEstate boolean True when the company owns an estate.
+---@field Estate { TerritoryId: integer, Ward: integer, Plot: integer }? The company's estate: TerritoryType row of its housing area, ward and plot from 1; nil without one.
 
 ---Return the character's own Free Company as a new table.
 ---@return Api.FreeCompany? company Nil without a Free Company or while it cannot be read.
 function Player.GetFreeCompany() end
+
+---Ask the server for the own Free Company's details, as opening its window does. The answer
+---fills Tag, Credits and Reputation of Player.GetFreeCompany and the member counts a moment later.
+---@return boolean submitted
+---@return string status Submitted, Pending within one second of the last request, Unavailable without a Free Company, or NativeFault.
+function Player.RequestFreeCompany() end
+
+---@class Api.FreeCompanyActions
+---@field Active { Id: integer, TimeLeft: integer }[] Running actions: CompanyAction row ID and seconds left.
+---@field Stored integer[] CompanyAction row IDs of the stored actions; one entry per copy.
+
+---The Free Company's running and stored actions, as the server last sent them, as a new
+---table. Names and seal costs are in the CompanyAction sheet; how many can run and be stored
+---at once is in the FCRank row of the company's rank (FCActionActiveNum, FCActionStockNum).
+---@return Api.FreeCompanyActions? actions Nil without a Free Company and until Player.RequestFreeCompanyActions was answered once.
+function Player.GetFreeCompanyActions() end
+
+---Unix seconds of the character's own timers.
+---@class Api.ResetTimes
+---@field MapAllowance integer When the next treasure map may be gathered; in the past when one may be gathered now.
+---@field ChallengeLog integer When the challenge log resets.
+
+---@return Api.ResetTimes? times A new table; nil until Player.RequestResetTimes was answered.
+function Player.GetResetTimes() end
+
+---Ask the server for the times of Player.GetResetTimes, as the Timers window does.
+---@return boolean submitted
+---@return string status Submitted, Pending within one second of the last request, Unavailable or NativeFault.
+function Player.RequestResetTimes() end
+
+---Ask the server for the Free Company's actions, as the Actions tab of its window does.
+---The answer fills Player.GetFreeCompanyActions a moment later.
+---@return boolean submitted
+---@return string status Submitted, Pending within one second of the last request, Unavailable without a Free Company, or NativeFault.
+function Player.RequestFreeCompanyActions() end
+
+---Start a stored action of the Free Company. It is used up, and it belongs to the company's
+---members. Needs permission 13 (Player.HasFreeCompanyPermission) and a free place among the
+---running actions; the server refuses otherwise. Read the list again afterwards. Not checked
+---in the game yet.
+---@param actionId integer CompanyAction row ID from Player.GetFreeCompanyActions().Stored.
+---@return boolean submitted
+---@return string status Submitted, Pending within one second of the last request, Unavailable when the last list does not hold the action, or NativeFault.
+---@raise string # When the ID is not a whole number from 0 to 65535.
+function Player.ExecuteFreeCompanyAction(actionId) end
+
+---Whether your rank in the Free Company has a permission. The server refuses company
+---actions the rank may not do; check before starting one.
+---@param permissionId integer FCAuthority row ID, 0 to 255, such as 12 company credits, 13 starting company actions, 72 Voyage Deployment/Recall, 73 Voyage Finalization. The names are in the FCAuthority sheet.
+---@return boolean? allowed Nil without a Free Company or while it cannot be read.
+---@raise string # When the ID is not a whole number from 0 to 255.
+function Player.HasFreeCompanyPermission(permissionId) end
+
+---Matches of the Frontline campaigns.
+---@class Api.DomanEnclave
+---@field Donated integer # Value donated this week, in gil.
+---@field Allowance integer # Value the enclave takes per week, in gil.
+---@field PricePercent integer # Gil paid for a donation, in percent of its value.
+---@field IsAcceptingDonations boolean
+
+---The weekly donations of the Doman Enclave.
+---@return Api.DomanEnclave? enclave # A new table; nil until the server sent it, which it does in the enclave.
+function Player.GetDomanEnclave() end
+
+---@class Api.Squadron.Member
+---@field NpcId integer # ENpcResident row ID.
+---@field ClassJobId integer
+---@field Level integer
+---@field Experience integer
+---@field IsOnMission boolean
+---@field IsInTraining boolean
+
+---@class Api.Squadron
+---@field ProgressId integer # GcArmyProgress row ID, the squadron's rank.
+---@field Physical integer # Attribute bonus from the training.
+---@field Mental integer
+---@field Tactical integer
+---@field Members Api.Squadron.Member[] # Up to 8.
+
+---The Adventurer Squadron of the character's Grand Company.
+---@return Api.Squadron? squadron # A new table; nil until the server sent it, which it does in the barracks.
+function Player.GetSquadron() end
+
+---@class Api.PvPProfile.Frontline
+---@field Matches integer
+---@field FirstPlaces integer
+---@field SecondPlaces integer
+---@field ThirdPlaces integer
+---@field WeeklyMatches integer
+---@field WeeklyFirstPlaces integer
+---@field WeeklySecondPlaces integer
+---@field WeeklyThirdPlaces integer
+
+---@class Api.PvPProfile.RivalWings
+---@field Matches integer
+---@field Wins integer
+---@field WeeklyMatches integer
+---@field WeeklyWins integer
+
+---@class Api.PvPProfile.CrystallineConflict
+---@field CasualMatches integer
+---@field CasualWins integer
+---@field RankedMatches integer
+---@field RankedWins integer
+---@field TierId integer ColosseumMatchRank row ID; 0 while unranked.
+---@field TierName string? Such as "Bronze"; nil while unranked.
+---@field Riser integer Step of the tier.
+---@field RisingStars integer
+---@field CrystalCredit integer Counts in the highest tiers.
+
+---@class Api.PvPProfile
+---@field Rank integer PvP rank.
+---@field RankExperience integer
+---@field RankNeededExperience integer For the next rank.
+---@field SeriesId integer The running PvP series.
+---@field SeriesRank integer Series level.
+---@field SeriesClaimedRank integer Series level up to which the rewards are claimed.
+---@field SeriesExperience integer
+---@field SeriesNeededExperience integer For the next series level; 0 when none is known.
+---@field Frontline Api.PvPProfile.Frontline
+---@field RivalWings Api.PvPProfile.RivalWings
+---@field CrystallineConflict Api.PvPProfile.CrystallineConflict
+
+---Return the character's PvP profile as a new table. API-Lib helper.
+---@return Api.PvPProfile? profile Nil until the server sent it.
+function Player.GetPvPProfile() end
 
 ---Starts the game's recommended gear calculation; the equip completes on a later frame.
 ---The equip is skipped when the character or job changes, the character unloads, or the game
@@ -2105,6 +2316,11 @@ function Player.GetClassJobExp(classJobId) end
 ---@return integer? experience Nil while player data is unavailable.
 ---@raise string # When the ID is outside the native class-job range.
 function Player.GetClassJobNeededExp(classJobId) end
+
+---The rested bonus left, as experience of the current job's level: the light part of the
+---experience bar. It grows while the character rests in a sanctuary, logged in or out.
+---@return integer? experience Nil while player data is unavailable.
+function Player.GetRestedExp() end
 
 ---Return a ClassJob's level through the game's own getter; 0 when the job has no level slot.
 ---The game applies level sync only to the current job; other jobs return their unsynced level.
@@ -2190,6 +2406,7 @@ function Player.AnswerRaise(accept, index) end
 ---@field Name string? Gearset name.
 ---@field ClassJobId integer? ClassJob row ID.
 ---@field ItemLevel integer? Saved item level.
+---@field GlamourPlate integer? Linked glamour plate, 1 to 20; 0 without one.
 local GearsetHandle = {}
 
 ---Return one saved item by equipment position. All results are nil while the slot is empty.
@@ -2233,6 +2450,38 @@ function Gearsets.Equip(gearset) end
 ---@return integer? result The gearset number on success, -1 invalid or -2 busy; nil for an empty slot.
 ---@raise string # When the number is out of range.
 function Gearsets.Update(gearset) end
+
+---Save the currently worn gear as a new gearset, named after the job.
+---@return boolean submitted
+---@return string status Submitted, Unavailable (no character, or no free slot) or NativeFault.
+---@return integer? gearset Its number.
+function Gearsets.Create() end
+
+---Delete a gearset and the hotbar slots that show it. The gear itself stays.
+---@param gearset integer In-game gearset number, 1 to Gearsets.Capacity.
+---@return boolean submitted
+---@return string status Submitted, Rejected (the game is busy), Unavailable (no character or an empty slot) or NativeFault.
+function Gearsets.Delete(gearset) end
+
+---@param gearset integer In-game gearset number, 1 to Gearsets.Capacity.
+---@param name string 1 to 15 characters.
+---@return boolean submitted
+---@return string status Submitted, Rejected (the game is busy), Unavailable (no character or an empty slot) or NativeFault.
+function Gearsets.Rename(gearset, name) end
+
+---Change a gearset's number. A gearset with that number takes the old one. Hotbar slots follow.
+---@param gearset integer In-game gearset number, 1 to Gearsets.Capacity.
+---@param to integer New number, 1 to Gearsets.Capacity.
+---@return boolean submitted
+---@return string status Submitted, Rejected (the game is busy), Unavailable (no character or an empty slot) or NativeFault.
+function Gearsets.Move(gearset, to) end
+
+---Link a glamour plate to a gearset; Gearsets.Equip then applies it where the game allows plates.
+---@param gearset integer In-game gearset number, 1 to Gearsets.Capacity.
+---@param plate integer 1 to 20, or 0 to remove the link.
+---@return boolean submitted
+---@return string status Submitted, Rejected (the game is busy), Unavailable (no character or an empty slot) or NativeFault.
+function Gearsets.SetGlamourPlate(gearset, plate) end
 
 ---Inventory container IDs registered by the native API.
 ---@class Api.InventoryType
@@ -2634,18 +2883,109 @@ function Inventory.Sort(containerType) end
 ---the game performs its own operation checks. Moving a weapon or tool into the main-hand
 ---slot changes the class once the server answers. A move right after another one, or
 ---while the inventory is still loading, is Rejected with result 6; ask again shortly.
+---Raises for a missing argument or one that is no whole number.
 ---@param sourceType integer Source InventoryType value.
 ---@param sourceSlot integer Source native slot number.
 ---@param destinationType integer Destination InventoryType value.
 ---@param destinationSlot integer Destination native slot number.
+---@param quantity? integer Only for the Free Company chest: part of the stack; default all of it. Elsewhere it raises an error (Inventory.SplitItem).
 ---@return boolean submitted
 ---A move into or out of a saddlebag needs the saddlebag window open (Inventory.OpenSaddlebags):
 ---the server drops the connection otherwise, so it is Unavailable then. A retainer page
 ---(RetainerPage1 to 7) likewise needs the retainer's inventory window open (its menu's
 ---"Entrust or withdraw items"; GameGUI.CloseRetainerInventory closes it).
----@return string status Submitted, Rejected (native code not zero), Stale (slots failed validation), Unavailable (a saddlebag or retainer page while its window is closed) or NativeFault.
+---The Free Company chest (FreeCompanyPage1 to 5, FreeCompanyCrystals) needs its window open, the
+---compartment loaded and access to it (Inventory.GetFreeCompanyChest). Items move between it and
+---the four bags, crystals between it and Crystals (the destination slot does not matter); the
+---destination slot must be empty or hold the same item with room. Submitted then means that the
+---server was asked; the items move when it answers. The chest refuses some items with result 28
+---or 29 (unique or untradable), 30 (not fully repaired) or 31 (glamoured).
+---@return string status Submitted, Rejected (native code not zero), Stale (slots failed validation), Unavailable (a saddlebag, retainer page or company chest while its window is closed; no access to the chest) or NativeFault.
 ---@return integer? result Native result code; nil when the game was not called.
-function Inventory.MoveItem(sourceType, sourceSlot, destinationType, destinationSlot) end
+function Inventory.MoveItem(sourceType, sourceSlot, destinationType, destinationSlot, quantity) end
+
+---The tomestone with a weekly limit.
+---@return { ItemId: integer, Acquired: integer, Limit: integer }? tomestones # A new table with what was got since the weekly reset and the limit; nil without a character.
+function Inventory.GetWeeklyTomestones() end
+
+---@class Api.Inventory.RememberedItem
+---@field ItemId integer # Base Item ID.
+---@field IsHQ boolean
+---@field IsCollectable boolean
+---@field Quantity integer
+
+---@class Api.Inventory.RememberedStorage
+---@field Kind "Saddlebag"|"PremiumSaddlebag"|"Dresser"|"Retainer"
+---@field RetainerId string? # Exact decimal retainer ID, as Api.Retainer.Id.
+---@field IsCurrent boolean # Read from the server in this session. False: from the game's saved file, so what changed on another computer is missing.
+---@field Items Api.Inventory.RememberedItem[] # One entry per filled slot; a retainer's shards, crystals and clusters included.
+---@field Worn Api.Inventory.RememberedItem[]? # Gear a retainer wears.
+
+---What the game's item search knows of the saddlebags, the glamour dresser and the
+---retainers. Needs no window and no summoned retainer. A storage the game never read
+---on this computer is missing.
+---@return Api.Inventory.RememberedStorage[]? storages # New tables; nil without a character.
+function Inventory.GetRememberedStorages() end
+
+---@class Api.Inventory.RememberedPlace
+---@field Kind "Saddlebag"|"PremiumSaddlebag"|"Dresser"|"Retainer"
+---@field RetainerId string?
+---@field IsCurrent boolean # As Api.Inventory.RememberedStorage.IsCurrent.
+---@field Quantity integer
+
+---Which of the remembered storages hold an item. Gear a retainer wears does not count.
+---API-Lib helper.
+---@param itemId integer Base Item ID.
+---@param hq? boolean Filter by HQ state; nil does not filter.
+---@return Api.Inventory.RememberedPlace[] places # New list, one entry per storage.
+---@return integer total Units in all of them.
+function Inventory.FindRemembered(itemId, hq) end
+
+---@class Api.Inventory.FreeCompanyChestContainer
+---@field Type integer # InventoryType: FreeCompanyPage1 to 5, FreeCompanyCrystals or FreeCompanyGil.
+---@field Access "None"|"View"|"Deposit"|"Full" # What your member rank may do. Deposit: look and put in. Full: also take out.
+---@field IsLoaded boolean # It was selected and nothing loads; only then an empty slot is really empty. False for every item part during the 3 s one of them loads.
+
+---@class Api.Inventory.FreeCompanyChest
+---@field Containers Api.Inventory.FreeCompanyChestContainer[] # The item compartments the company's rank opened, the crystals and the gil.
+---@field IsBusy boolean # A move waits for the server; the next one is refused until then.
+---@field Gil integer? # Nil while it loads or without access.
+
+---The open Free Company chest. An item compartment and the crystals load when they are selected
+---(GameGUI.SelectFreeCompanyChestCompartment, GameGUI.SelectFreeCompanyChestCrystals). The game
+---takes 3 s for each and loads one at a time, so wait for IsLoaded before the next; then read
+---them as containers, with Inventory.GetSlot or Inventory.Iterate.
+---@return Api.Inventory.FreeCompanyChest? chest # A new table; nil while the chest window is closed.
+function Inventory.GetFreeCompanyChest() end
+
+---One move in the history of the Free Company chest.
+---@class Api.Inventory.FreeCompanyChestEntry
+---@field Container integer? # InventoryType value of the compartment, the crystals or the gil; nil when the window's text is not understood.
+---@field ItemId integer # Item row ID (HQ offset removed); 1 is gil.
+---@field Quantity integer
+---@field IsHQ boolean
+---@field IsDeposit boolean # False for a withdrawal.
+---@field Name string # The member's.
+---@field Date string # As the window shows it, in the client's own format.
+
+---The open history of the Free Company chest (FreeCompanyChestLog;
+---GameGUI.OpenFreeCompanyChestHistory), newest first, at most 100 moves. They arrive in
+---parts, so read them about a second after the window opened. Moves in parts of the chest
+---you may not look at are missing.
+---@return Api.Inventory.FreeCompanyChestEntry[]? entries # New tables; nil while the history is closed.
+function Inventory.GetFreeCompanyChestHistory() end
+
+---Puts gil into the open Free Company chest. The gil moves when the server answers.
+---@param gil integer At least 1; an error otherwise.
+---@return boolean submitted
+---@return string status Submitted, Unavailable (window closed, gil not loaded, a move still waiting, no Deposit access, or more gil than you hold or the chest takes) or NativeFault.
+function Inventory.DepositFreeCompanyChestGil(gil) end
+
+---Takes gil out of the open Free Company chest. The gil moves when the server answers.
+---@param gil integer At least 1; an error otherwise.
+---@return boolean submitted
+---@return string status Submitted, Unavailable (window closed, gil not loaded, a move still waiting, no Full access, or more gil than the chest holds or you can carry) or NativeFault.
+function Inventory.WithdrawFreeCompanyChestGil(gil) end
 
 ---Opens the saddlebag window (InventoryBuddy) as the Chocobo Saddlebag main command does;
 ---the game then loads the contents. Read them after the window is visible
@@ -2775,7 +3115,7 @@ function Inventory.GetOnceOrders() end
 ---@return boolean saved False without a character or past 100 orders. Raises for invalid values.
 function Inventory.SetOnceOrder(itemId, hq, quantity, place) end
 
----Splits part of a stack into another available slot.
+---Splits part of a stack into another available slot. Raises for a missing argument or one that is no whole number.
 ---@param containerType integer InventoryType value.
 ---@param slot integer Native slot number.
 ---@param quantity integer Amount to split, at least 1; raises otherwise.
@@ -2784,7 +3124,7 @@ function Inventory.SetOnceOrder(itemId, hq, quantity, place) end
 ---@return integer? result Native result code; nil when the game was not called.
 function Inventory.SplitItem(containerType, slot, quantity) end
 
----Requests that an item be discarded.
+---Requests that an item be discarded. Raises for a missing argument or one that is no whole number.
 ---@param containerType integer InventoryType value.
 ---@param slot integer Native slot number.
 ---@return boolean submitted
@@ -3130,6 +3470,26 @@ function Shop.GetExchangeShop() end
 ---@return Api.InclusionShop? shop
 function Shop.GetInclusionShop() end
 
+---An item of a free shop's window.
+---@class Api.FreeShopItem
+---@field ItemId integer
+---@field Name string
+---@field IsOwned boolean # The window shows it as Owned; it is not handed out again.
+---@field IsLocked boolean # The window shows it as Incomplete: its achievement is missing.
+---@field Requirement string # The text of what it needs, in the client language.
+
+---The open window of a shop that hands items over without a cost (FreeShop, such as
+---Wayward Gaheel Ja's Whalaqee totems); Shop.GetExchangeShop does not cover it.
+---@class Api.FreeShop
+---@field Items Api.FreeShopItem[]
+---@field IsPurchasePending boolean # The game asks to confirm (SelectYesno).
+---@field IsTransactionPending boolean # The last item taken has not arrived yet (3 s at most).
+
+---The open free shop, or nil while it is closed. A new table on every call: read it once
+---per update. API-Lib helper.
+---@return Api.FreeShop? shop
+function Shop.GetFreeShop() end
+
 ---Sell a whole inventory stack to the open gil shop; the game may ask to confirm.
 ---@param slot Api.InventorySlot
 ---@return boolean submitted
@@ -3155,9 +3515,9 @@ function Shop.Buy(itemId, quantity, isHQ) end
 
 ---Answer the question the game asks after Shop.Buy ("Purchase 2 Potion for 56 gil?") or
 ---Shop.Exchange ("Exchange 910 MGC for the following item?", or a gear vendor's
----ShopExchangeItemDialog). Only the shop's own question is answered: the gil shop or the
----exchange shop has a purchase pending and the SelectYesno window shows, or the gear
----vendor's question shows. API-Lib helper.
+---ShopExchangeItemDialog). Only the shop's own question is answered: the gil, exchange or
+---free shop has a purchase pending and the SelectYesno window shows, or the gear vendor's
+---question shows. API-Lib helper.
 ---@param yes? boolean Default true; false cancels the purchase.
 ---@return boolean submitted
 ---@return string status Submitted, Pending (the question is not shown yet), Unavailable (no purchase pending) or NativeFault.
@@ -3170,7 +3530,8 @@ function Shop.ConfirmPurchase(yes) end
 ---per update until it returns true. In a gear vendor's window (InclusionShop) the item,
 ---either quality, is looked for series by series and tab by tab, the quantity must fit what
 ---the window allows (at most 99), and the shop stays Pending until the last exchange
----arrived (3 s at most). The game then asks to confirm (Shop.ConfirmPurchase).
+---arrived (3 s at most). In a free shop's window (FreeShop) one unlocked item not owned yet
+---is taken per call. The game then asks to confirm (Shop.ConfirmPurchase).
 ---A GameGUI action. API-Lib helper.
 ---@param itemId integer Item row ID.
 ---@param quantity? integer Default 1, at most 999.
@@ -3202,7 +3563,8 @@ function Shop.SelectInclusionTab(tab, index) end
 ---@return string status Submitted, Unavailable or NativeFault.
 function Shop.SelectInclusionSeries(series, index) end
 
----Closes the open exchange window, a currency shop's or a gear vendor's (InclusionShop),
+---Closes the open exchange window, a currency shop's, a gear vendor's (InclusionShop) or a
+---free shop's (FreeShop),
 ---which ends the NPC's event. A GameGUI action. API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return boolean submitted
@@ -5282,6 +5644,7 @@ function Travel.VisitWorld(worldId) end
 ---@field WarpId integer? # Warp row of NPC/object warps; nil for a ride or a chocobo porter.
 ---@field PathRide boolean? # True for a ride along a fixed path within a zone (an EventPathMove row, such as Argos across Mare Lamentorum).
 ---@field Option string? # Menu option text (Warp.Name or the curated menu text).
+---@field IsInn boolean? # True for an innkeeper: the room is the first option of the menu after Option.
 ---@field Question string? # Confirmation text (Warp.Question).
 ---@field MenuText string? # More menu texts to choose, one per line: curated ones per client language, or a chocobo porter's.
 ---@field Gil integer? # Gil the connection costs (WarpCondition.Gil, a chocobo porter's fare); teleport gil is read live.
@@ -5782,6 +6145,130 @@ World = {}
 ---@return Api.World.Context? context Reused handle, or nil while a zone loads (until its layout has loaded; streaming while flying does not count).
 function World.GetContext() end
 
+---Where the character is in a housing area. A new table.
+---@class Api.World.Housing
+---@field TerritoryId integer # TerritoryType row of the housing area, also inside a house.
+---@field WorldId integer # World row ID.
+---@field Ward integer # From 1.
+---@field Plot integer # From 1; 0 on the ward's streets and for an apartment building.
+---@field Room integer # Private chamber or apartment number; 0 elsewhere.
+---@field IsApartment boolean
+---@field IsInWorkshop boolean # In the company workshop.
+
+---The ward, house, room or company workshop the character is in.
+---@return Api.World.Housing? housing # Nil outside housing areas.
+function World.GetHousing() end
+
+---A bed of a housing garden patch.
+---@class Api.World.GardenBed
+---@field EntityId integer # For Entities.Get.
+---@field Plot integer # From 1.
+---@field Patch integer # From 1, as the bed's menu counts it.
+---@field Bed integer # 1 to 8, as the bed's menu counts it.
+---@field SeedId integer # GardeningSeed row ID, whose Item is the crop; 0 for an empty bed.
+---@field Stage integer # Growth; 4 is ready to be harvested.
+---@field NeedsTending boolean # The plant "has seen better days".
+
+---The garden beds loaded around the character, of every plot. New tables per call.
+---@return Api.World.GardenBed[]? beds # Nil outside a housing ward, also inside houses.
+function World.GetGardenBeds() end
+
+---A placed furnishing. The column Item of its sheet row is the item it was placed from.
+---@class Api.World.Furnishing
+---@field FurnitureId integer # HousingFurniture row ID when IsIndoor, else HousingYardObject row ID.
+---@field IsIndoor boolean
+---@field IsUsable boolean # A bell, letter box, stable and the like: also an entity, with FurnitureId as BaseId.
+---@field Plot integer # From 1; 0 in an apartment.
+---@field StainId integer # Stain row ID of its dye; 0 undyed.
+---@field X number
+---@field Y number
+---@field Z number
+---@field Rotation number # Radians.
+
+---The furnishings placed in the house you are in, or outdoors on the plots of your half of the
+---ward, also those out of sight; usable ones only while the game has them loaded around you. The
+---one being placed right now is missing. New tables per call.
+---@param plot? integer Only this plot, 1 to 60 (an error otherwise); all when omitted.
+---@return Api.World.Furnishing[]? furniture # Nil outside housing areas.
+function World.GetFurniture(plot) end
+
+---A bag position, for Inventory.GetSlot.
+---@class Api.World.PlantingPlace
+---@field Container integer
+---@field Slot integer # From 0.
+
+---@class Api.World.PlantingItem: Api.World.PlantingPlace
+---@field ItemId integer
+
+---The open planting window of a garden bed or flowerpot.
+---@class Api.World.Planting
+---@field Soil Api.World.PlantingItem? # Nil while no soil is chosen.
+---@field Seed Api.World.PlantingItem?
+---@field IsFlowerpot boolean
+---@field Choices Api.World.PlantingPlace[] # What the open soil or seed menu offers, in its order; empty without one.
+
+---The planting window you have open (HousingGardening). It opens from an empty bed's Plant
+---option (GameGUI.GetGardenBedMenu), only while the bags hold soil and seeds.
+---GameGUI.OpenPlantingItems, SelectPlantingItem and ConfirmPlanting work it.
+---@return Api.World.Planting? planting # New tables; nil while the window is closed.
+function World.GetPlanting() end
+
+---The ward shown in a residential district's ward list.
+---@class Api.World.SelectedWard
+---@field TerritoryId integer # TerritoryType row ID of the district.
+---@field Ward integer # From 1.
+---@field FreePlots integer[] # Plots without an owner, 1 to 60.
+
+---The ward shown in the ward list (HousingSelectBlock); GameGUI.SelectWard shows
+---another. The plots follow the server's answer, so read them about half a second after
+---a ward was selected.
+---@return Api.World.SelectedWard? ward # New table; nil while the ward list is closed.
+function World.GetSelectedWard() end
+
+---How the plot of a placard is sold.
+---@class Api.World.PlacardSale
+---@field Price integer # Gil.
+---@field IsLottery boolean # False for a first-come purchase.
+---@field Buyers "Anyone"|"FreeCompany"|"Private"
+---@field Phase "Entries"|"Results"|"Closed" # What the lottery is doing: taking entries, showing its results, or neither.
+---@field PhaseEnds integer # Unix time the phase ends; 0 without one.
+---@field Entries integer # Lottery entries so far.
+---@field WinningNumber integer # 0 outside the results phase.
+---@field OwnEntry "None"|"Entered"|"Won"|"Forfeited"|"Lost"|"Expired" # Your own entry: Forfeited is a win not claimed in time, Expired a refund not taken within 90 days.
+---@field Refund integer # Gil your entry gets back.
+---@field RefundEnds integer # Unix time the refund expires; 0 without one.
+
+---The open placard of a residential plot.
+---@class Api.World.Placard
+---@field TerritoryId integer # TerritoryType row ID of the district.
+---@field Ward integer # From 1.
+---@field Plot integer # From 1.
+---@field Sale Api.World.PlacardSale? # Nil for a plot with an owner.
+
+---The placard you have open (HousingSignBoard); interact with a plot's placard to open
+---it, GameGUI.ClosePlacard closes it.
+---@return Api.World.Placard? placard # New table; nil while no placard is open.
+function World.GetPlacard() end
+
+---@class Api.World.SharedFate
+---@field TerritoryId integer # TerritoryType row ID.
+---@field Rank integer # 0 while the zone has no Shared FATE progress.
+---@field Completed integer # FATEs of the current rank.
+---@field Needed integer # FATEs to the next rank.
+---@field IsMaxRank boolean
+
+---The Shared FATE ranks of every zone that has them, as the server last answered.
+---The game prepares the list when its Shared FATE window opens for the first time after
+---login; GameGUI.RunMainCommand(84) opens it.
+---@return Api.World.SharedFate[]? fates # New tables; nil before that.
+function World.GetSharedFates() end
+
+---Asks the server for the current Shared FATE ranks; no window needed once
+---World.GetSharedFates returns a list. The answer takes about a second.
+---@return boolean submitted
+---@return string status Submitted, Pending within one second of the last request, Unavailable or NativeFault.
+function World.RequestSharedFates() end
+
 ---@return integer? unixSeconds # Server time, or nil before the server clock is synchronized.
 function World.GetServerTime() end
 
@@ -6059,6 +6546,10 @@ function World.FindEventRangeWalkPoint(range, query, fromX, fromY, fromZ, margin
 ---@field NpcTrade integer
 ---@field Dawn integer
 ---@field DawnStory integer
+---@field SubmersibleParts integer
+---@field SubmersibleExploration integer
+---@field CompanyCraftMaterial integer
+---@field FreeCompanyCreditShop integer
 ---@type Api.AgentModule
 AgentModule = {}
 
@@ -6106,6 +6597,10 @@ AgentModuleNames = {}
 ---@field GetCurrentTerritoryId fun(): integer? # Current map territory ID.
 ---@field GetFlag fun(): integer?, integer?, number?, number? # The player's map flag: territory ID, map ID, world X and world Z (the game converted the map click), or nil without a flag.
 ---@field GetWorldAt fun(screenX: integer, screenY: integer): integer?, integer?, number?, number? # The place under a pixel of the open map window, as Event.Input gives them (client area): territory ID, map ID, world X and world Z of the map it shows; pan, zoom and UI scale included, no height. Nil off the map, or with the cursor over another game window or a runtime window. Raises for a non-number.
+---@field SetFlag fun(territoryId: integer, x: number, z: number, mapId?: integer): boolean, string # Sets the player's map flag at a world position, replacing the old one; no window opens. mapId (Map row ID) defaults to the territory's own map; a territory with several maps, such as the floors of a city, needs it for the others. Returns submitted, status: Submitted, Rejected (the territory has no such map), Unavailable or NativeFault. Raises for a non-number or a position beyond 10000.
+---@field ShowFlag fun(territoryId: integer, x: number, z: number, mapId?: integer): boolean, string # Like SetFlag, and opens the map window on the flag, as a click on a map link in chat does. Also Rejected when the game refuses the link, with its message in the chat log.
+---@field ClearFlag fun(): boolean, string # Removes the player's map flag. Submitted also without a flag.
+---@field Open fun(mapId: integer): boolean, string # Opens the map window on a map (Map row ID), or switches the open window to it. Close it with Hide. Returns submitted, status: Submitted, Rejected (unknown map), Unavailable or NativeFault. Raises for a non-number.
 
 ---DLL-owned repair snapshot. It contains no game pointer.
 ---@class Api.Agent.RepairState
@@ -6472,6 +6967,17 @@ function GameGUI.GetCommandNames() end
 ---@return string status Submitted, Rejected, Unavailable or NativeFault.
 function GameGUI.ExecuteCommand(command, param1, param2, param3, param4) end
 
+---Runs a command of the game's main menu, such as opening a window; most of them
+---toggle it.
+---@param mainCommandId integer MainCommand row ID, whose Name is the menu entry.
+---@return boolean submitted
+---@return string status Submitted, Rejected (locked, or the game refused it now), Unavailable or NativeFault.
+function GameGUI.RunMainCommand(mainCommandId) end
+
+---@param mainCommandId integer MainCommand row ID.
+---@return boolean? unlocked # Nil without a character.
+function GameGUI.IsMainCommandUnlocked(mainCommandId) end
+
 ---Sends a raw command with a world position and up to four signed integer parameters.
 ---Raises for invalid arguments.
 ---@param command integer A GameGUI.CommandId value.
@@ -6538,8 +7044,8 @@ function GameGUI.Monitor.ClearCallbackHistory() end
 ---it, default 1), for windows the game shows more than once.
 ---@class Api.GameGUI.Action
 ---@field Name string # The function that runs it, such as "Agent.Lobby.Start".
----@field Window string # Window the values are sent to, or "Agent <name>" for an agent event.
----@field Values string # Values for this game region as a Lua literal; argument names stand for caller values. An action sent as a window event shows ReceiveEvent(eventType, eventParam), an agent event SendEvent(eventId, values).
+---@field Window string # Window the values are sent to, or "Agent <name>" for an agent event or "Command" for a game command.
+---@field Values string # Values for this game region as a Lua literal; argument names stand for caller values. An action sent as a window event shows ReceiveEvent(eventType, eventParam), an agent event SendEvent(eventId, values), a game command ExecuteCommand(id, parameters...).
 ---@field Close boolean # Whether the window may close.
 ---@field Description string
 
@@ -6613,6 +7119,52 @@ function GameGUI.AddItemMenuEntry(text, callback, filter) end
 ---@param entryId integer
 ---@return boolean removed False for an unknown entry or one of another addon.
 function GameGUI.RemoveItemMenuEntry(entryId) end
+
+---Opens the game's menu of a stack, as a right click on it does; the window that shows the
+---stack may be closed. The entries are those the game offers at the moment: "Fertilize" only
+---while a garden bed waits for a fertilizer, for example. GameGUI.GetItemMenu reads them a
+---moment later. Raises for a missing argument or one that is no whole number.
+---@param containerType integer InventoryType value.
+---@param slot integer Native slot number.
+---@return boolean submitted
+---@return string status Submitted, Stale (the slot holds no item), Rejected (the game offers no menu for it), Unavailable or NativeFault.
+function GameGUI.OpenItemMenu(containerType, slot) end
+
+---The stack the open item menu belongs to.
+---@return integer? containerType InventoryType value; nil while no item menu is open.
+---@return integer? slot Native slot number.
+function GameGUI.GetItemMenuTarget() end
+
+---An entry of the item menu.
+---@class Api.GameGUI.ItemMenuItem
+---@field Text string
+---@field IsEnabled boolean # False: greyed out.
+
+---The open item menu.
+---@class Api.GameGUI.ItemMenu
+---@field ContainerType integer # InventoryType value of its stack.
+---@field Slot integer # Native slot number of its stack.
+---@field Entries Api.GameGUI.ItemMenuItem[] # In the menu's order, entries of addons included.
+
+---The open item menu, opened by a right click or GameGUI.OpenItemMenu. API-Lib helper.
+---@return Api.GameGUI.ItemMenu? menu # A new table; nil while none is open.
+function GameGUI.GetItemMenu() end
+
+---Chooses an entry of the open item menu by its text: the first of several candidate texts
+---the menu shows, exact (ignoring case and punctuation) before contained. The game does what
+---the entry says; Discard asks first (SelectYesno). API-Lib helper.
+---@param texts string|string[]
+---@return boolean submitted
+---@return string status Submitted, NotFound, Disabled (the entry is greyed out), Unavailable or NativeFault.
+---@return string? chosen The candidate text that matched.
+---@return integer? position The entry's position from 1.
+function GameGUI.ChooseItemMenuEntry(texts) end
+
+---Closes the open item menu without choosing. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseItemMenu(index) end
 
 ---Limits of GameGUI.AddItemMenuEntry.
 ---@class Api.GameGUI.ItemMenuLimits
@@ -6879,12 +7431,33 @@ function GameGUI.CloseShop(index) end
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.TravelToWard(index) end
 
+---Shows a ward in a residential district's ward list; World.GetSelectedWard reads it.
+---A GameGUI action. API-Lib helper.
+---@param ward integer 1 to 30.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.SelectWard(ward, index) end
+
 ---Closes a residential district's ward list. The open list keeps the player
 ---occupied, which blocks teleports. A GameGUI action. API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.CloseWardList(index) end
+
+---Closes a plot's placard (HousingSignBoard); World.GetPlacard reads it. The open
+---placard keeps the player occupied. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.ClosePlacard(index) end
+
+---Closes the Shared FATE window. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseSharedFates(index) end
 
 ---Closes the HowToNotice tutorial window, such as "Quest Battles" before a solo
 ---quest battle. A GameGUI action. API-Lib helper.
@@ -7064,6 +7637,59 @@ function GameGUI.IsRetainerInventoryOpen(index) end
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.CloseRetainerInventory(index) end
 
+---An item of the Entrust Duplicates list.
+---@class Api.GameGUI.EntrustItem
+---@field ItemId integer # Item row ID.
+---@field IsHq boolean
+
+---Presses Entrust Duplicates in a retainer's inventory window. The list that opens
+---(RetainerItemTransferList) offers every stackable item of the bags that the retainer
+---already holds, all ticked. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.OpenEntrustDuplicates(index) end
+
+---The items the open Entrust Duplicates list offers, in the order of its rows. The
+---window does not tell which rows are ticked. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return Api.GameGUI.EntrustItem[]? items # New table; nil while the list is closed.
+function GameGUI.GetEntrustDuplicates(index) end
+
+---Ticks or unticks an item of the Entrust Duplicates list; unticked items stay in the
+---bags. A GameGUI action. API-Lib helper.
+---@param row integer 1 to 140, as GameGUI.GetEntrustDuplicates lists them.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.ToggleEntrustItem(row, index) end
+
+---Presses Confirm in the Entrust Duplicates list: the ticked items move to the retainer
+---one after the other. Wait until GameGUI.GetEntrustProgress returns 1, then close the
+---window with GameGUI.CloseEntrustProgress. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.ConfirmEntrustDuplicates(index) end
+
+---Cancels the Entrust Duplicates list; nothing moves. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseEntrustDuplicates(index) end
+
+---How far the items of GameGUI.ConfirmEntrustDuplicates have moved. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return number? progress # 0 to 1; 1 once all have moved. Nil while the window is closed.
+function GameGUI.GetEntrustProgress(index) end
+
+---Closes the entrusting window (RetainerItemTransferProgress), which stays open after
+---the items have moved. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseEntrustProgress(index) end
+
 ---Presses Assign in the venture window (RetainerTaskAsk), which a venture kind of the
 ---retainer menu's "Assign venture." or GameGUI.ReassignVenture opens: the retainer leaves
 ---on the venture and its venture tokens are spent. A GameGUI action. API-Lib helper.
@@ -7105,28 +7731,35 @@ function GameGUI.ReassignVenture(index) end
 
 ---The workshop menu on screen, recognized by the game's sheet texts in the client language.
 ---@class Api.GameGUI.WorkshopMenu
----@field Kind "management"|"vessels"|"vessel"|"chambers"|"creditShop"
+---@field Kind "management"|"vessels"|"vessel"|"underway"|"chambers"|"creditShop"|"project"
 ---@field Window string # SelectString, or SelectIconString for "creditShop".
 ---@field Position integer? # "management": Submersible Management; "creditShop": Company Credit Exchange.
 ---@field Vessels Api.GameGUI.WorkshopVessel[]? # "vessels", in list order (the registration slots).
----@field Exit integer? # "vessels": the Nothing option.
+---@field Exit integer? # The option that closes the menu; nil for "chambers" and "creditShop".
 ---@field Deploy integer? # "vessel": deploy on a voyage.
 ---@field Repair integer? # "vessel": repair the components.
 ---@field Workshop integer? # "chambers": move to the company workshop; nil when only its purchase is offered.
+---@field Contribute integer? # "project": contribute materials.
+---@field Advance integer? # "project": advance to the next phase, or complete the last one.
+---@field Collect integer? # "project": collect the finished product.
 
 ---Recognizes the Free Company workshop menu on screen by its sheet texts: the voyage
 ---panel's management menu (CustomTalk 721343/721154), the submarine list and a
----submarine's menu (HouFixCompanySubmarine rows), the additional chambers' menu
----(CmnDefHousingPersonalRoomEntrance rows 9 and 11) and the mammet's Company Credit
----Exchange (FccShop 2752515). Window values unverified on the current patch. API-Lib helper.
+---submarine's menu (HouFixCompanySubmarine rows; "underway" while it is on a voyage, where
+---the menu offers its recall), the additional chambers' menu
+---(CmnDefHousingPersonalRoomEntrance rows 9 and 11), the mammet's Company Credit Exchange
+---(FccShop 2752515) and the fabrication station's project (CmnDefCompanyManufactory rows).
+---API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return Api.GameGUI.WorkshopMenu? menu # Nil for any other menu or none.
 function GameGUI.GetWorkshopMenu(index) end
 
 ---Which workshop question the visible SelectYesno asks, by its sheet text: "enterEstate"
----(Warp 131148), "repair" (Addon 6587) or "buyCredit" (Addon 3473). API-Lib helper.
+---(Warp 131148), "repair" (Addon 6587), "buyCredit" (Addon 3473), "contribute" (hand a
+---material over to the company project, Addon 6652) or "plant" (plant the chosen seed,
+---Addon 6413). API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
----@return "enterEstate"|"repair"|"buyCredit"|nil kind
+---@return "enterEstate"|"repair"|"buyCredit"|"contribute"|"plant"|nil kind
 function GameGUI.GetWorkshopQuestion(index) end
 
 ---@class Api.GameGUI.WorkshopMap
@@ -7138,8 +7771,8 @@ function GameGUI.GetWorkshopQuestion(index) end
 ---@field Rank integer? # The vessel's rank.
 ---@field Maps Api.GameGUI.WorkshopMap[]
 
----Reads the submarine map selection (SubmarineExplorationMapSelect). Unverified on the
----current patch. API-Lib helper.
+---Reads the submarine map selection (SubmarineExplorationMapSelect).
+---API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return Api.GameGUI.WorkshopMaps? maps # A new table; nil while it is not open.
 function GameGUI.GetWorkshopMaps(index) end
@@ -7151,7 +7784,7 @@ function GameGUI.GetWorkshopMaps(index) end
 ---@field Rank integer
 ---@field Exp integer
 ---@field Status integer?
----@field Selectable boolean # Status 0 or 1: unlocked.
+---@field Selectable boolean # Status 0 or 1; false for a locked sector, and for all while your company rank may not deploy (Workshop.GetSectorProgress tells the unlocked ones).
 ---@field Explored boolean # Status 1.
 
 ---@class Api.GameGUI.WorkshopPlanner
@@ -7164,8 +7797,7 @@ function GameGUI.GetWorkshopMaps(index) end
 ---@field DurationText string?
 ---@field Sectors Api.GameGUI.WorkshopPlannerRow[]
 
----Reads the submarine voyage planner (AirShipExploration). Unverified on the current
----patch. API-Lib helper.
+---Reads the submarine voyage planner (AirShipExploration). API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return Api.GameGUI.WorkshopPlanner? planner # A new table; nil while it is not open.
 function GameGUI.GetWorkshopPlanner(index) end
@@ -7180,19 +7812,20 @@ function GameGUI.GetWorkshopPlanner(index) end
 ---@field DurationText string?
 ---@field Sectors { Name: string, Rank: integer, Exp: integer }[]
 
----Reads the voyage preview (AirShipExplorationDetail) before deploying. Unverified on
----the current patch. API-Lib helper.
+---Reads the voyage preview (AirShipExplorationDetail) before deploying. Not
+---checked in the game yet. API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return Api.GameGUI.WorkshopPreview? preview # A new table; nil while it is not open.
 function GameGUI.GetWorkshopVoyagePreview(index) end
 
 ---@class Api.GameGUI.WorkshopResult
+---@field Rating string?
 ---@field Exp integer?
 ---@field BonusExp integer?
 ---@field Rewards { ItemId: integer, Quantity: integer }[]
 
----Reads a returned voyage's report (AirShipExplorationResult). Unverified on the current
----patch. API-Lib helper.
+---Reads a returned voyage's report (AirShipExplorationResult). Not checked in the game
+---yet. API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return Api.GameGUI.WorkshopResult? result # A new table; nil while it is not open.
 function GameGUI.GetWorkshopVoyageResult(index) end
@@ -7203,14 +7836,15 @@ function GameGUI.GetWorkshopVoyageResult(index) end
 ---@field Repairing boolean # The window is in repair mode.
 ---@field Parts { Part: integer, ItemId: integer, Condition: integer, Container: integer?, Slot: integer? }[] # Four parts; Condition in percent.
 
----Reads a vessel's parts window (CompanyCraftSupply). Unverified on the current patch.
----API-Lib helper.
+---Reads a vessel's parts window (CompanyCraftSupply). API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return Api.GameGUI.WorkshopParts? parts # A new table; nil while it is not open.
 function GameGUI.GetWorkshopParts(index) end
 
 ---@class Api.GameGUI.CompanyCreditShop
 ---@field Credits integer? # Company credits held.
+---@field CanBuy boolean # Your company rank may spend credits.
+---@field Reason string? # The game's text why not.
 ---@field Rows integer?
 ---@field ItemId integer? # The first row's item.
 ---@field Owned integer?
@@ -7218,13 +7852,96 @@ function GameGUI.GetWorkshopParts(index) end
 ---@field Cost integer? # Credits per item.
 
 ---Reads the company credit shop (FreeCompanyCreditShop): the credits and its first row.
----Unverified on the current patch. API-Lib helper.
+---API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return Api.GameGUI.CompanyCreditShop? shop # A new table; nil while it is not open.
 function GameGUI.GetCompanyCreditShop(index) end
 
----Chooses a map in the submarine map selection; its planner opens. A GameGUI action,
----unverified on the current patch. API-Lib helper.
+---@class Api.GameGUI.CompanyProjectMaterial
+---@field Row integer # For GameGUI.ContributeProjectMaterial.
+---@field ItemId integer
+---@field Quantity integer # Items one delivery takes.
+---@field Owned integer # Items in the bags.
+---@field Delivered integer # Deliveries made.
+---@field Needed integer # Deliveries the phase needs.
+---@field Level integer # Crafter level a delivery asks for.
+
+---@class Api.GameGUI.CompanyProject
+---@field ItemId integer # The product.
+---@field Name string
+---@field Part string # The part in work, in the client language.
+---@field Phase integer?
+---@field Phases integer?
+---@field Quality integer?
+---@field Materials Api.GameGUI.CompanyProjectMaterial[] # Of the current phase.
+
+---Reads the workshop project window (SubmarinePartsMenu) that Contribute opens at the
+---fabrication station. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return Api.GameGUI.CompanyProject? project # A new table; nil while it is not open.
+function GameGUI.GetCompanyProject(index) end
+
+---@class Api.GameGUI.GardenBedMenu
+---@field Window string # SelectString.
+---@field Plant integer? # Position for GameGUI.SelectMenuOption; nil while the bed does not offer it, as for the others.
+---@field Fertilize integer?
+---@field Tend integer?
+---@field Harvest integer?
+---@field Remove integer? # Destroys the plant after a question.
+---@field Exit integer?
+
+---Recognizes the menu of a housing garden bed by its sheet texts, in every client language.
+---The bed first says how the plant does (Talk); one on another estate opens no menu.
+---API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return Api.GameGUI.GardenBedMenu? menu # A new table; nil for any other menu.
+function GameGUI.GetGardenBedMenu(index) end
+
+---Opens the menu of the soils or seeds in the bags in the planting window (HousingGardening),
+---which a garden bed's Plant option opens. World.GetPlanting then lists the offered items. A
+---GameGUI action. API-Lib helper.
+---@param kind "soil"|"seed" Raises otherwise.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.OpenPlantingItems(kind, index) end
+
+---Chooses an item of the open soil or seed menu and closes the menu. A GameGUI action.
+---API-Lib helper.
+---@param itemId integer Item row ID of a soil or seed.
+---@return boolean submitted
+---@return string status Submitted, NotOffered (the open menu does not hold the item), Unavailable or NativeFault.
+function GameGUI.SelectPlantingItem(itemId) end
+
+---Presses Confirm in the planting window once soil and seed are chosen; the game asks to
+---confirm (GameGUI.GetWorkshopQuestion "plant"). A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.ConfirmPlanting(index) end
+
+---Closes the planting window without planting. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.ClosePlanting(index) end
+
+---@class Api.GameGUI.AetherialWheel
+---@field Slot integer # From 1.
+---@field ItemId integer # 0 for an empty slot.
+---@field Grade integer
+---@field Percent integer # 100 is a primed wheel.
+---@field Name string
+---@field TimeText string # Time left, in the client language.
+
+---Reads the open aetherial wheel stand (AetherialWheel). The stand opens only with
+---permission 60 (Player.HasFreeCompanyPermission). Not checked in the game yet. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return Api.GameGUI.AetherialWheel[]? wheels # A new table; nil while it is not open.
+function GameGUI.GetAetherialWheels(index) end
+
+---Chooses a map in the submarine map selection; its planner opens. A GameGUI action.
+---API-Lib helper.
 ---@param mapId integer SubmarineMap row ID, 1 to 255.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return boolean submitted
@@ -7233,28 +7950,28 @@ function GameGUI.SelectWorkshopMap(mapId, index) end
 
 ---Selects the planner's sectors in voyage order: the game's click on the last row with the
 ---earlier ones selected (an event to the SubmersibleExploration agent). Click one more row
----per call. A GameGUI action, unverified on the current patch. API-Lib helper.
+---per call. A GameGUI action. API-Lib helper.
 ---@param rows integer[] 1 to 5 planner rows from 1 (GameGUI.GetWorkshopPlanner).
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.SelectWorkshopSectors(rows) end
 
 ---Opens the preview (AirShipExplorationDetail) of the selected sectors. A GameGUI action,
----unverified on the current patch. API-Lib helper.
+---not checked in the game yet. API-Lib helper.
 ---@param rows integer[] 1 to 5 planner rows from 1, in voyage order.
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.PreviewWorkshopVoyage(rows) end
 
----Deploys the previewed voyage: the vessel leaves and the ceruleum tanks are used. A
----GameGUI action, unverified on the current patch. API-Lib helper.
+---Deploys the previewed voyage: the vessel leaves and the ceruleum tanks are used. Needs
+---company permission 72. A GameGUI action, not checked in the game yet. API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.DeployWorkshopVoyage(index) end
 
----Finalizes a returned voyage's report: the rewards go to the bags. A GameGUI action,
----unverified on the current patch. API-Lib helper.
+---Finalizes a returned voyage's report: the rewards go to the bags. Needs company
+---permission 73. A GameGUI action, not checked in the game yet. API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
@@ -7262,34 +7979,113 @@ function GameGUI.FinalizeWorkshopVoyage(index) end
 
 ---Repairs a part of the parts window in repair mode (an event to the SubmersibleParts
 ---agent); the game asks to confirm (GameGUI.GetWorkshopQuestion "repair"). A GameGUI
----action, unverified on the current patch. API-Lib helper.
+---action, not checked in the game yet. API-Lib helper.
 ---@param part integer 1 to 4, the window's part order.
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.RepairWorkshopPart(part) end
 
----Closes a vessel's parts window (CompanyCraftSupply). A GameGUI action, unverified on the
----current patch. API-Lib helper.
+---Closes a vessel's parts window (CompanyCraftSupply). A GameGUI action. API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.CloseWorkshopParts(index) end
 
 ---Buys items of a company credit shop row (an event to the FreeCompanyCreditShop agent); the
----game asks to confirm ("buyCredit"). A GameGUI action, unverified on the current patch.
----API-Lib helper.
+---game asks to confirm ("buyCredit"). Needs company permission 12. A GameGUI action, not
+---checked in the game yet. API-Lib helper.
 ---@param row integer 1 to 20.
 ---@param quantity integer 1 to 99.
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.BuyCompanyCreditItem(row, quantity) end
 
----Closes the company credit shop (FreeCompanyCreditShop). A GameGUI action, unverified on
----the current patch. API-Lib helper.
+---Closes the company credit shop (FreeCompanyCreditShop). A GameGUI action. API-Lib helper.
 ---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.CloseCompanyCreditShop(index) end
+
+---Hands a material of the workshop project over: the game's item request window opens
+---(GameGUI.HandOverRequest), then the game asks to confirm ("contribute"). The materials
+---go to the company. A GameGUI action, not checked in the game yet. API-Lib helper.
+---@param row integer 1 to 12 (GameGUI.GetCompanyProject).
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.ContributeProjectMaterial(row, index) end
+
+---Closes the workshop project window (SubmarinePartsMenu). A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseCompanyProject(index) end
+
+---Selects an item compartment of the Free Company chest (FreeCompanyChest); its content loads
+---within 3 s (Inventory.GetFreeCompanyChest, IsLoaded). A GameGUI action. API-Lib helper.
+---@param compartment integer 1 to 5.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.SelectFreeCompanyChestCompartment(compartment, index) end
+
+---Selects the crystals of the Free Company chest; they load within 3 s. A GameGUI action.
+---API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.SelectFreeCompanyChestCrystals(index) end
+
+---Opens the history of the open Free Company chest (FreeCompanyChestLog);
+---Inventory.GetFreeCompanyChestHistory reads it. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.OpenFreeCompanyChestHistory(index) end
+
+---Closes the history of the Free Company chest. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseFreeCompanyChestHistory(index) end
+
+---Closes the Free Company chest (FreeCompanyChest). A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseFreeCompanyChest(index) end
+
+---Closes the armoire's window (Cabinet to store items, CabinetWithdraw to take them out). A GameGUI
+---action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseArmoire(index) end
+
+---Closes the glamour dresser (MiragePrismPrismBox). A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseGlamourDresser(index) end
+
+---Closes the mailbox (LetterList). A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.CloseMail(index) end
+
+---Closes the Party Finder (LookingForGroup). A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.ClosePartyFinder(index) end
+
+---Closes the details of a recruitment (LookingForGroupDetail), which stay open without the Party
+---Finder. A GameGUI action. API-Lib helper.
+---@param index? integer Window occurrence as GameGUI.GetWindow counts it; default 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function GameGUI.ClosePartyFinderListing(index) end
 
 ---Closes the quick synthesis window (SynthesisSimple, its close callback). The window
 ---stays after the last item and keeps the character in crafting state; a running quick
@@ -7641,6 +8437,13 @@ function GameGUI.BuyJumboCactpotTicket(number, index) end
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable or NativeFault.
 function GameGUI.CloseJumboCactpotResults(index) end
+
+---Asks the server for the Fashion Report, as the Timers window's button does. The answer
+---opens the Fashion Report window (or closes an open one) and fills Quest.GetFashionReport.
+---A GameGUI action. API-Lib helper.
+---@return boolean submitted
+---@return string status Submitted, Locked, InDuty, Unavailable or NativeFault.
+function GameGUI.OpenFashionReport() end
 
 ---The leve a levemete's list (GuildLeve) shows in its detail pane. The list names the
 ---leves on offer; after GameGUI.ShowGuildLeve the pane shows that leve when it is on
@@ -8195,6 +8998,8 @@ ReadyCheckStatusNames = {}
 ---@field OccultCrescent Api.Duty.OccultCrescent
 ---@field Eureka Api.Duty.Eureka
 ---@field Bozja Api.Duty.Bozja
+---@field PvP Api.Duty.PvP
+---@field IslandSanctuary Api.Duty.IslandSanctuary
 ---@field InstanceContent Api.Duty.InstanceContent
 
 ---@type Api.Duty
@@ -8509,6 +9314,39 @@ local ApiDutyEureka = {}
 ---@return integer? water
 function ApiDutyEureka:GetElements() end
 
+---Two EurekaMagiaAction row IDs; 0 for none. The row's Action is the action it gives.
+---@class Api.Duty.EurekaLogosPair
+---@field First integer
+---@field Second integer
+
+---@class Api.Duty.EurekaLogosMneme
+---@field MnemeId integer # EurekaMagiciteItem row ID; its Item is the inventory item.
+---@field Count integer
+
+---@class Api.Duty.EurekaLogosMixer
+---@field State integer # 4 takes mnemes, 6 mixes, 8 mixed with nothing to store, 11 waits for the slot to replace, 13 mixed without a free slot, 14 mixed with a free slot; others pass by themselves.
+---@field Arrays integer[][] # MnemeIds in each array, up to three; the second array is missing until it is unlocked.
+---@field Results Api.Duty.EurekaLogosPair # The logos action of each array from the last mix.
+
+---@class Api.Duty.EurekaLogos
+---@field Mnemes Api.Duty.EurekaLogosMneme[] # The mnemes held, without those of count 0.
+---@field Slots Api.Duty.EurekaLogosPair[] # The held logos actions, one entry per slot the character has; an empty slot is 0, 0.
+---@field Active Api.Duty.EurekaLogosPair # The logos actions now used as duty actions.
+---@field Mixer Api.Duty.EurekaLogosMixer? # Nil while the Logos Manipulator is closed.
+
+---Mnemes, held logos actions and the open Logos Manipulator as a new table. The
+---game loads them by itself in Eureka once logos actions are unlocked. Slots and
+---Mnemes are empty until the server answered.
+---@return Api.Duty.EurekaLogos? logos Nil outside Eureka and until loaded.
+function ApiDutyEureka:GetLogos() end
+
+---Uses held logos actions, as their list does: they become the duty actions and
+---leave the slot.
+---@param slot integer Position in GetLogos().Slots, from 1.
+---@return boolean submitted
+---@return string status Submitted, Unavailable (an empty slot, the animation lock or not loaded) or NativeFault.
+function ApiDutyEureka:UseLogosActions(slot) end
+
 ---BozjaState, on the Bozjan Southern Front and in Zadnor. Values are nil elsewhere.
 ---@class Api.Duty.Bozja
 ---@field IsActive boolean # True once the content's data arrived; every other value is nil otherwise.
@@ -8527,6 +9365,107 @@ function ApiDutyBozja:GetHolster() end
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable (the holster does not hold it) or NativeFault.
 function ApiDutyBozja:UseHolsterAction(actionId, slot) end
+
+---A game position as a plain table.
+---@class Api.Duty.PvPPosition
+---@field x number
+---@field y number
+---@field z number
+
+---@class Api.Duty.PvPCrystal
+---@field EntityId integer
+---@field Position Api.Duty.PvPPosition
+---@field Progress number # Percent of the way: positive toward the goal of team 1, negative toward that of team 2; 50 is the checkpoint.
+---@field Team integer? # Moves the crystal; nil for nobody or while contested.
+---@field Contested boolean
+
+---@class Api.Duty.PvPPlayer
+---@field EntityId integer
+---@field Team integer?
+---@field JobId integer # ClassJob row ID.
+---@field RespawnTime number # Seconds until the player returns, 0 while alive.
+
+---@class Api.Duty.PvPObjective
+---@field ObjectId integer # The entity's ObjectId; 0 without one.
+---@field IconId integer # Map icon; it tells the kind and the owner.
+---@field Position Api.Duty.PvPPosition
+
+---@class Api.Duty.PvPBattleHigh
+---@field Level integer # 0 to 5.
+---@field Gauge integer # 0 to 100.
+
+---@class Api.Duty.PvPEvent
+---@field Type integer # 0 unbinding, 1 eruption, 2 turbulence, 3 pneumatic parade, 4 heat wave, 5 snowfall, 6 auroras.
+---@field TimeLeft number # Seconds until it starts.
+
+---@class Api.Duty.PvPStructure
+---@field Health integer
+---@field MaxHealth integer
+---@field Position Api.Duty.PvPPosition
+
+---@class Api.Duty.PvPAlliance
+---@field Ceruleum integer
+---@field Soaring integer
+
+---@class Api.Duty.PvPGenerator
+---@field Team integer? # Nil while neutral.
+---@field Position Api.Duty.PvPPosition
+
+---@class Api.Duty.PvPMercenary
+---@field State "Waiting"|"Idle"|"Engaged"|"Won"
+---@field Team integer? # The team it fights for once Won.
+---@field Progress integer # 0 to 100, 50 while nobody has the upper hand.
+---@field TimeLeft number # Seconds until it is deployed, while Waiting.
+---@field EntityId integer? # Nil until it is deployed.
+---@field Position Api.Duty.PvPPosition?
+
+---@class Api.Duty.PvPStation
+---@field State "Readying"|"Unclaimed"|"Claimed"
+---@field Team integer? # While Claimed.
+---@field TimeLeft number # Seconds until the engine departs, while Readying.
+---@field Position Api.Duty.PvPPosition
+
+---One team. Crystalline Conflict fills Progress, PlayersOnCrystal and Checkpoint,
+---Frontline Score, Rival Wings the rest.
+---@class Api.Duty.PvPTeam
+---@field Progress number? # Best progress in percent.
+---@field PlayersOnCrystal integer?
+---@field Checkpoint integer? # Percent of the checkpoint broken.
+---@field Score integer?
+---@field Core Api.Duty.PvPStructure?
+---@field Towers Api.Duty.PvPStructure[]?
+---@field CruiseChasers integer? # Machina in use.
+---@field Oppressors integer?
+---@field BruteJustices integer?
+
+---Teams, in the order of the Teams list: Astra and Umbra; Maelstrom, Twin Adder and
+---Immortal Flames; Falcons and Ravens. A field of another kind of match is nil.
+---@class Api.Duty.PvPMatch
+---@field Kind "CrystallineConflict"|"Frontline"|"RivalWings"
+---@field State "Waiting"|"Running"|"Ended"
+---@field Team integer? # Your team, from 1; nil until the game knows it.
+---@field Teams Api.Duty.PvPTeam[]
+---@field Crystal Api.Duty.PvPCrystal? # Crystalline Conflict; nil until it exists.
+---@field Players Api.Duty.PvPPlayer[]? # Crystalline Conflict, both teams.
+---@field WinScore integer? # Frontline; 0 until loaded.
+---@field BattleHigh Api.Duty.PvPBattleHigh? # Frontline, your own.
+---@field Event Api.Duty.PvPEvent? # Frontline; nil without an announced event.
+---@field Objectives Api.Duty.PvPObjective[]? # Frontline.
+---@field Alliance integer? # Rival Wings; your alliance, 1 to 6.
+---@field Alliances Api.Duty.PvPAlliance[]? # Rival Wings; the alliances of your team.
+---@field Generators Api.Duty.PvPGenerator[]? # Rival Wings.
+---@field BruteJusticeLimit integer? # Rival Wings; how many a team may use at once.
+---@field Mercenary Api.Duty.PvPMercenary? # Rival Wings; nil without one.
+---@field Station Api.Duty.PvPStation? # Rival Wings; nil without one.
+
+---PvP matches: Crystalline Conflict, Frontline and Rival Wings.
+---@class Api.Duty.PvP
+local ApiDutyPvP = {}
+
+---State, score and objectives of the current match as a new table. Read it a few
+---times per second, not every frame.
+---@return Api.Duty.PvPMatch? match Nil outside a match.
+function ApiDutyPvP:GetMatch() end
 
 ---DynamicEventContainer of the current content: critical engagements in Bozja,
 ---Delubrum Reginae and Occult Crescent. Values are nil where the content has none.
@@ -8553,6 +9492,7 @@ function ApiDutyDynamicEvents:GetEvent(index) end
 ---@class Api.Duty.InstanceContent
 ---@field GetPenaltyRemainingInMinutes fun(index: integer): integer? # Penalty 0 or 1.
 ---@field IsRouletteIncomplete fun(contentRouletteId: integer): boolean? # Roulette bonus still available today.
+---@field GetRouletteRoleInNeed fun(contentRouletteId: integer): "Tank"|"Healer"|"DPS"|"None"|nil # The role the roulette gives the "Adventurer in Need" reward for now. Nil for a roulette without one and until the server sent the roles. The Duty Finder window is not needed.
 ---@field IsLimitedTimeBonusActive fun(): boolean?
 ---@field GetRankedCrystallineConflictHostingDataCenterId fun(): integer?
 ---@field GetSpectatorId fun(index: integer): integer? # Spectator 1 to 8.
@@ -8590,6 +9530,62 @@ function Duty.LeaveCurrentContent() end
 ---@return boolean submitted
 ---@return string status Submitted, Unavailable (another question or none) or NativeFault.
 function Duty.AnswerSealedArea(move, index) end
+
+---Puts a mneme into Eureka's Logos Manipulator: into the chosen array, or the other
+---one when that is full.
+---A GameGUI action. API-Lib helper.
+---@param mnemeId integer EurekaMagiciteItem row ID the player holds.
+---@return boolean submitted
+---@return string status Submitted, Busy (not taking mnemes), Full, NotFound (no copy left), Unavailable (the Logos Manipulator is not open) or NativeFault.
+function Duty.AddLogosMneme(mnemeId) end
+
+---Takes every mneme out of the Logos Manipulator again.
+---A GameGUI action. API-Lib helper.
+---@return boolean submitted
+---@return string status Submitted, Busy, Unavailable (the Logos Manipulator is not open) or NativeFault.
+function Duty.ClearLogosMnemes() end
+
+---Mixes the mnemes in the Logos Manipulator. The server uses them up; the outcome
+---shows in Mixer.State and Mixer.Results of Duty.Eureka:GetLogos.
+---A GameGUI action. API-Lib helper.
+---@return boolean submitted
+---@return string status Submitted, Busy, Empty, Unavailable (the Logos Manipulator is not open) or NativeFault.
+function Duty.MixLogosMnemes() end
+
+---Keeps the mixed logos actions: in a free slot (Mixer.State 14), or in the one
+---Duty.ReplaceLogosActions chooses next (13).
+---A GameGUI action. API-Lib helper.
+---@return boolean submitted
+---@return string status Submitted, NotReady (nothing to store), Unavailable (the Logos Manipulator is not open) or NativeFault.
+function Duty.StoreLogosActions() end
+
+---Chooses the held logos actions the mixed ones replace, after
+---Duty.StoreLogosActions without a free slot. The game asks to confirm
+---(GameGUI.AnswerYesNo).
+---A GameGUI action. API-Lib helper.
+---@param slot integer Position in Duty.Eureka:GetLogos().Slots, 1 to 6.
+---@return boolean submitted
+---@return string status Submitted, NotReady, NotFound (an empty slot), Unavailable (the Logos Manipulator is not open) or NativeFault.
+function Duty.ReplaceLogosActions(slot) end
+
+---Throws the mixed logos actions away. The game asks to confirm (GameGUI.AnswerYesNo).
+---A GameGUI action. API-Lib helper.
+---@return boolean submitted
+---@return string status Submitted, NotReady, Unavailable (the Logos Manipulator is not open) or NativeFault.
+function Duty.DiscardLogosResult() end
+
+---Empties the Logos Manipulator for the next mix after one that left nothing to store
+---(Mixer.State 8).
+---A GameGUI action. API-Lib helper.
+---@return boolean submitted
+---@return string status Submitted, NotReady, Unavailable (the Logos Manipulator is not open) or NativeFault.
+function Duty.ContinueLogosMixing() end
+
+---Closes the Logos Manipulator.
+---A GameGUI action. API-Lib helper.
+---@return boolean submitted
+---@return string status Submitted, Busy (mixing or storing), Unavailable (the Logos Manipulator is not open) or NativeFault.
+function Duty.CloseLogosManipulator() end
 
 ---The vote the VoteKickDialogue window asks the other members about.
 ---API-Lib helper.
@@ -8700,6 +9696,390 @@ function Duty.HasDataBit(index, bitIndex) end
 ---ContentFinderCondition name of the current duty, or nil outside duties. API-Lib helper.
 ---@return string? name
 function Duty.GetCurrentContentName() end
+
+---A workshop, granary or landmark of the Island Sanctuary.
+---@class Api.Duty.IslandSanctuary.Building
+---@field PlaceId integer # MJIBuildingPlace row ID, for a landmark MJILandmark; 0 while not built.
+---@field Level integer # Always 0 for a landmark.
+---@field HoursLeft integer # Of its construction.
+---@field IsUnderConstruction boolean
+
+---@class Api.Duty.IslandSanctuary.Favor
+---@field CraftObjectId integer # MJICraftworksObject row ID.
+---@field ItemId integer?
+---@field Delivered integer
+---@field Needed integer
+
+---@class Api.Duty.IslandSanctuary.Product
+---@field CraftObjectId integer # MJICraftworksObject row ID.
+---@field ItemId integer
+---@field Supply string? # Nonexistent, Insufficient, Sufficient, Surplus or Overflowing.
+---@field DemandShift string? # Skyrocketing, Increasing, None, Decreasing or Plummeting.
+
+---@class Api.Duty.IslandSanctuary.State
+---@field Rank integer # Sanctuary rank.
+---@field Experience integer
+---@field NeededExperience integer # For the next rank; 0 at the highest.
+---@field ProgressId integer # MJIProgress row ID.
+---@field Vision string?
+---@field Objective string? # Of the vision.
+---@field VillageLevel integer
+---@field CabinLevel integer
+---@field FarmLevel integer
+---@field PastureLevel integer
+---@field PlotCount integer # Plots of the cropland.
+---@field AnimalLimit integer # Animals the pasture may hold.
+---@field CanEntrustCrops boolean # The caretaker takes plots.
+---@field CanEntrustAnimals boolean # The caretaker takes animals.
+---@field CycleDay integer # Day of the workshop cycle, 0 to 6; 0 until a schedule arrived (RequestSchedule).
+---@field Groove integer
+---@field RestCycles integer[]? # Two rest cycles of this season (0 to 6), two of the next (7 to 13), in any order; nil until the player opened the workshops' agenda (Tactful Taskmaster) once.
+---@field Workshops Api.Duty.IslandSanctuary.Building[] # 4 places.
+---@field Granaries Api.Duty.IslandSanctuary.Building[] # 2 places.
+---@field Landmarks Api.Duty.IslandSanctuary.Building[] # 5 places.
+---@field Favors Api.Duty.IslandSanctuary.Favor[]? # Three previous, three current, three next; nil until the server sent them (RequestFavors).
+---@field PopularityId integer? # MJICraftworksPopularity row ID; nil like Products.
+---@field NextPopularityId integer?
+---@field Products Api.Duty.IslandSanctuary.Product[]? # Nil until the server sent them (RequestDemand).
+
+---@class Api.Duty.IslandSanctuary.Plot
+---@field SeedId integer # MJICropSeed row ID; 0 for an empty plot.
+---@field SeedItemId integer? # Item row ID of the seeds, such as SetMode takes to sow. Nil for an empty plot.
+---@field CropItemId integer? # Item row ID of what the plot yields. Nil for an empty plot.
+---@field Growth integer
+---@field Water integer
+---@field CaretakerYield integer # Crops the caretaker gathered, for CollectCrops.
+---@field IsEntrusted boolean # The caretaker works on it.
+---@field IsCareHalted boolean
+
+---@class Api.Duty.IslandSanctuary.Leavings
+---@field ItemId integer?
+---@field Count integer
+
+---@class Api.Duty.IslandSanctuary.Animal
+---@field EntityId integer
+---@field Name string # The name the player gave it; empty for none.
+---@field AnimalId integer # MJIAnimals row ID.
+---@field Food integer # What is left of its last feeding.
+---@field Mood integer # 0 to 4.
+---@field HasLeavings boolean # Leavings to collect by hand.
+---@field IsEntrusted boolean # The caretaker works on it.
+---@field IsCareHalted boolean
+---@field CareFoodItemId integer # The feed the caretaker gives; 0 for none.
+---@field CareLeavings Api.Duty.IslandSanctuary.Leavings[] # What the caretaker gathered: the common, then the rare leavings.
+
+---@class Api.Duty.IslandSanctuary.GranaryItem
+---@field PouchItemId integer # MJIItemPouch row ID.
+---@field ItemId integer?
+---@field Count integer
+
+---@class Api.Duty.IslandSanctuary.Expedition
+---@field AreaId integer # MJIStockyardManagementArea row ID, from 0; also 0 without an expedition.
+---@field DaysLeft integer
+---@field FinishTime integer # Unix seconds; 0 without an expedition.
+---@field Items Api.Duty.IslandSanctuary.GranaryItem[] # To collect (CollectGranary), the rare material first.
+
+---@class Api.Duty.IslandSanctuary.RecipeMaterial
+---@field ItemId integer? Item row ID; nil for an open material the player has nothing for.
+---@field CategoryId integer? MJIItemCategory row ID of an open material, such as 4 for any produce; ItemId is then the one Craft uses.
+---@field Amount integer Needed per craft.
+---@field Count integer Held in the isleventory.
+
+---@class Api.Duty.IslandSanctuary.BuildingMaterial
+---@field ItemId integer Item row ID.
+---@field Amount integer Needed.
+---@field Count integer Held in the isleventory.
+
+---@class Api.Duty.IslandSanctuary.BuildingOffer
+---@field Name string Facility or landmark, in the client language.
+---@field Button string Text of the button ConfirmBuilding presses.
+---@field Materials Api.Duty.IslandSanctuary.BuildingMaterial[]
+---@field HasMaterials boolean Every material is held.
+
+---@class Api.Duty.IslandSanctuary.ExportItem
+---@field Position integer For SelectExportItem.
+---@field ItemId integer Item row ID.
+---@field Count integer Held in the isleventory.
+---@field Price integer Cowries for one.
+---@field CowrieItemId integer 37549 Islander's Cowrie or 37550 Seafarer's Cowrie.
+
+---@class Api.Duty.IslandSanctuary.Recipe
+---@field RecipeId integer MJIRecipe row ID, from 0.
+---@field ItemId integer Item row ID it makes.
+---@field Yield integer Items per craft.
+---@field IsTool boolean A tool the player keeps, made once.
+---@field IsOwned boolean The tool is owned.
+---@field Materials Api.Duty.IslandSanctuary.RecipeMaterial[]
+---@field MaxCrafts integer Crafts possible now; 0 for an owned tool or missing materials.
+
+---@class Api.Duty.IslandSanctuary.Craft
+---@field Workshop integer # 1 to 4.
+---@field Hour integer # 0 to 23; the first hour of the agenda window is 17.
+---@field CraftObjectId integer # MJICraftworksObject row ID.
+---@field ItemId integer?
+---@field IsStarted boolean
+
+---The Island Sanctuary (Unnamed Island, territory 1055). The readers return new
+---tables and answer nil away from the island. The buttons are GameGUI actions
+---that send the game's command, so no window has to be open: they answer
+---Unavailable away from the island and otherwise name what the game's own button
+---would refuse; a submitted one shows its result in the next reads. API-Lib helpers.
+---@class Api.Duty.IslandSanctuary
+local ApiDutyIslandSanctuary = {}
+
+---@return Api.Duty.IslandSanctuary.State? island Nil away from the island.
+function ApiDutyIslandSanctuary.GetState() end
+
+---The mode of the island's action bar.
+---@return integer? modeId 0 Free, 1 Gather, 2 Sow, 3 Water, 4 Cull, 5 Capture, 6 Feed, 7 Pet, 8 Beckon; nil away from the island.
+---@return integer? itemId The item the mode uses, 0 for none.
+---@return string? name In the client language.
+function ApiDutyIslandSanctuary.GetMode() end
+
+---Changes the mode, as the mode button does; the game follows with its next update.
+---@param modeId integer 0 Free, 1 Gather, 2 Sow, 3 Water, 4 Cull, 5 Capture, 6 Feed, 7 Pet, 8 Beckon.
+---@param itemId? integer The item the mode uses, such as the seeds to sow.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+---@raise string # For another mode ID.
+function ApiDutyIslandSanctuary.SetMode(modeId, itemId) end
+
+---The plots of the cropland, by plot number.
+---@return Api.Duty.IslandSanctuary.Plot[]? plots Nil away from the island.
+function ApiDutyIslandSanctuary.GetPlots() end
+
+---The animals in the pasture.
+---@return Api.Duty.IslandSanctuary.Animal[]? animals Nil away from the island.
+function ApiDutyIslandSanctuary.GetAnimals() end
+
+---The two granaries' expeditions, by granary number.
+---@return Api.Duty.IslandSanctuary.Expedition[]? expeditions Nil away from the island.
+function ApiDutyIslandSanctuary.GetExpeditions() end
+
+---The workshops' crafts of the cycle the server sent last.
+---@return Api.Duty.IslandSanctuary.Craft[]? crafts Nil away from the island and until RequestSchedule was sent once; the answer takes a moment.
+function ApiDutyIslandSanctuary.GetSchedule() end
+
+---Whether the isleventory shows an item.
+---@param pouchItemId integer MJIItemPouch row ID, from 0.
+---@return boolean? unlocked Nil away from the island.
+---@raise string # For an unknown row ID.
+function ApiDutyIslandSanctuary.IsItemUnlocked(pouchItemId) end
+
+---Whether the island's crafting log shows a recipe.
+---@param recipeId integer MJIRecipe row ID, from 0.
+---@return boolean? unlocked Nil away from the island.
+---@raise string # For an unknown row ID.
+function ApiDutyIslandSanctuary.IsRecipeUnlocked(recipeId) end
+
+---Recipes the island's crafting log shows, with the materials at hand.
+---@return Api.Duty.IslandSanctuary.Recipe[]? recipes Nil away from the island.
+function ApiDutyIslandSanctuary.GetRecipes() end
+
+---Crafts a recipe of the island's crafting log, as its button does; no window has to be open. A
+---material the recipe leaves open takes the items the player has most of. At most once per second.
+---@param recipeId integer MJIRecipe row ID, from 0.
+---@param count? integer 1 to 999; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Locked, Busy, Mounted (dismount first), AlreadyOwned, TooMany (more than Recipe.MaxCrafts), Pending, Unavailable or NativeFault.
+---@raise string # For an unknown row ID or a count out of range.
+function ApiDutyIslandSanctuary.Craft(recipeId, count) end
+
+---Whether the visions and the rank reached a function of the island.
+---@param functionId integer MJIFunction row ID.
+---@return boolean? unlocked Nil away from the island.
+---@raise string # For an unknown row ID.
+function ApiDutyIslandSanctuary.IsFunctionUnlocked(functionId) end
+
+---Asks the server for supply and demand (State.Products), at most once per second.
+---@return boolean submitted
+---@return string status Submitted, Pending, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.RequestDemand() end
+
+---Asks the server for the favors (State.Favors), at most once per second.
+---@return boolean submitted
+---@return string status Submitted, Pending, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.RequestFavors() end
+
+---Asks the server for the workshops' crafts of a cycle (GetSchedule). A GameGUI action.
+---@param cycle integer 0 to 6 this season, 7 to 13 the next.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.RequestSchedule(cycle) end
+
+---Entrusts a plot to the caretaker with the seeds to sow; it costs cowries every day. A GameGUI action.
+---@param plot integer 1 to 20.
+---@param seedItemId integer Item row ID of island seeds.
+---@return boolean submitted
+---@return string status Submitted, NotSeeds, Locked, NotFound, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.EntrustPlot(plot, seedItemId) end
+
+---Ends the caretaker's work on a plot. A GameGUI action.
+---@param plot integer 1 to 20.
+---@return boolean submitted
+---@return string status Submitted, NotEntrusted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.DismissPlotCare(plot) end
+
+---Collects the crops the caretaker gathered on a plot. A GameGUI action.
+---@param plot integer 1 to 20.
+---@param dismissCare boolean Also end the caretaker's work on it.
+---@return boolean submitted
+---@return string status Submitted, NothingToCollect, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.CollectCrops(plot, dismissCare) end
+
+---Entrusts an animal to the caretaker with the feed to give it; it costs cowries every day. A GameGUI action.
+---@param entityId integer Animal.EntityId.
+---@param feedItemId integer 37612 Island Sweetfeed, 37613 Island Greenfeed or 37614 Premium Island Greenfeed.
+---@return boolean submitted
+---@return string status Submitted, Locked, NotFound, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.EntrustAnimal(entityId, feedItemId) end
+
+---Ends the caretaker's work on an animal. A GameGUI action.
+---@param entityId integer Animal.EntityId.
+---@return boolean submitted
+---@return string status Submitted, NotEntrusted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.DismissAnimalCare(entityId) end
+
+---Collects the leavings the caretaker gathered from an animal. A GameGUI action.
+---@param entityId integer Animal.EntityId.
+---@return boolean submitted
+---@return string status Submitted, NothingToCollect, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.CollectLeavings(entityId) end
+
+---Collects what a granary's expedition brought. A GameGUI action.
+---@param granary integer 1 or 2.
+---@return boolean submitted
+---@return string status Submitted, NothingToCollect, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.CollectGranary(granary) end
+
+---Sends a granary's expedition; it costs cowries per day. A GameGUI action.
+---@param granary integer 1 or 2.
+---@param areaId integer MJIStockyardManagementArea row ID, from 0.
+---@param days integer 1 to 7.
+---@return boolean submitted
+---@return string status Submitted, NotFound, NotBuilt, NotCollected, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.SendExpedition(granary, areaId, days) end
+
+---Puts a craft on a workshop's agenda. A GameGUI action.
+---@param workshop integer 1 to 4.
+---@param cycle integer 0 to 6 this season, 7 to 13 the next.
+---@param hour integer 0 to 23, as in Craft.Hour.
+---@param craftObjectId integer MJICraftworksObject row ID.
+---@return boolean submitted
+---@return string status Submitted, NotFound, NotBuilt, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.ScheduleCraft(workshop, cycle, hour, craftObjectId) end
+
+---Takes a craft off a workshop's agenda. A GameGUI action.
+---@param workshop integer 1 to 4.
+---@param cycle integer 0 to 6 this season, 7 to 13 the next.
+---@param hour integer 0 to 23, as in Craft.Hour.
+---@param craftObjectId integer MJICraftworksObject row ID.
+---@return boolean submitted
+---@return string status Submitted, NotFound, NotBuilt, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.CancelCraft(workshop, cycle, hour, craftObjectId) end
+
+---Sets the workshops' rest cycles of this season and the next, each pair in any order. The server
+---does not make a cycle a rest that is over or running, and may then ignore the call: read
+---State.RestCycles after RequestSchedule. A GameGUI action.
+---@param first integer 0 to 6.
+---@param second integer 0 to 6.
+---@param nextFirst integer 7 to 13.
+---@param nextSecond integer 7 to 13.
+---@return boolean submitted
+---@return string status Submitted, SameCycle, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.SetRestCycles(first, second, nextFirst, nextSecond) end
+
+---Selects a facility or landmark in the construction window (MJIBuilding), which a building site
+---opens. A GameGUI action.
+---@param position integer Position in the list, from 1.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.SelectBuilding(position, index) end
+
+---Presses the construction window's button for the selected facility or landmark. The game may ask
+---first (SelectYesno). A GameGUI action.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.ConfirmBuilding(index) end
+
+---Closes the construction window without building. A GameGUI action.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.CloseBuilding(index) end
+
+---What the construction window shows for the selected facility or landmark. API-Lib helper.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return Api.Duty.IslandSanctuary.BuildingOffer? offer Nil while the window is not ready.
+function ApiDutyIslandSanctuary.GetBuildingOffer(index) end
+
+---Selects a tab of the export window (MJIDisposeShop). A GameGUI action.
+---@param tab integer 1 to 4.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.SelectExportTab(tab, index) end
+
+---Opens the export quantity (MJIDisposeShopShipping) of a row of the shown tab. A GameGUI action.
+---@param position integer ExportItem.Position, from 1.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.SelectExportItem(position, index) end
+
+---Exports that many of the chosen item for cowries. The game asks first (SelectYesno) when the cowries
+---would not fit or a set minimum is undercut. A GameGUI action.
+---@param quantity integer 1 to 999.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.ConfirmExport(quantity, index) end
+
+---Opens the bulk export of the shown tab (MJIDisposeShopShippingBulk): everything above `keep` of each
+---item. A GameGUI action.
+---@param keep integer 0 to 999.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.SelectBulkExport(keep, index) end
+
+---Closes the workshops' agenda window. A GameGUI action.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.CloseSchedule(index) end
+
+---Closes the export window. A GameGUI action.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.CloseExport(index) end
+
+---Exports what the bulk export window lists for cowries. The game exports from the tab the export
+---window shows, so do not change it in between. A GameGUI action.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.ConfirmBulkExport(index) end
+
+---Closes the export quantity without exporting. A GameGUI action.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.CancelExport(index) end
+
+---Closes the bulk export without exporting. A GameGUI action.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function ApiDutyIslandSanctuary.CancelBulkExport(index) end
+
+---The rows of the export window's shown tab. API-Lib helper.
+---@param index? integer Window occurrence, from 1; 1 when nil.
+---@return Api.Duty.IslandSanctuary.ExportItem[]? items Nil while the window is not ready.
+function ApiDutyIslandSanctuary.GetExportItems(index) end
 
 ---What Duty.GetDutyAvailability found. Values are nil where the game cannot tell.
 ---@class Api.Duty.Availability
@@ -8983,7 +10363,8 @@ EventHandlerContent = {}
 EventHandlerContentNames = {}
 
 ---Cosmic Exploration (Client::Game::WKS::WKSManager). The DLL copies the mission and
----the Mech Op once per update, on first use; both are nil outside Cosmic Exploration.
+---the Mech Op once per update, on first use, and the other readers per call; all are nil
+---outside Cosmic Exploration.
 ---@class Api.CosmicExploration
 ---@type Api.CosmicExploration
 CosmicExploration = {}
@@ -8993,6 +10374,54 @@ function CosmicExploration.GetMission() end
 
 ---@return Api.CosmicExploration.MechaEvent? event # Reused handle, or nil while there is no Mech Op.
 function CosmicExploration.GetMechaEvent() end
+
+---@class Api.CosmicExploration.Progress
+---@field PlanetId integer # WKSPioneeringTrail row of the planet you are on; 1 Sinus Ardorum.
+---@field LatestPlanetId integer # WKSPioneeringTrail row of the newest planet.
+---@field DevGradeId integer # WKSDevGrade row of this planet's development.
+---@field ConsecutiveGold integer # Gold ratings in a row.
+---@field FishingBaitId integer # Item row of the cosmic bait in use; 0 without one.
+---@field Scores table<integer, integer> # Cosmic score by ClassJob row ID, 8 to 18.
+
+---Your progress and the planet's.
+---@return Api.CosmicExploration.Progress? progress # A new table; nil outside Cosmic Exploration.
+function CosmicExploration.GetProgress() end
+
+---@class Api.CosmicExploration.MissionOffer
+---@field MissionUnitRowId integer # WKSMissionUnit row.
+---@field Group string # Class "D", "C", "B" or "A", "Sequential" (follows another mission), "Provisional" (bound to a weather or time), "Critical" (Red Alert) or "Master".
+---@field IsCompleted boolean
+---@field IsGold boolean # Completed with gold.
+---@field IsLocked boolean # Shown, but not open to you now.
+
+---The missions on offer for a crafter or gatherer, whatever your job is and without the
+---mission window, lowest class first. Raises for another job.
+---@param classJobId integer ClassJob row ID, 8 to 18.
+---@return Api.CosmicExploration.MissionOffer[]? missions # A new list; nil outside Cosmic Exploration.
+function CosmicExploration.GetMissions(classJobId) end
+
+---Whether you completed a Stellar Mission. Raises for an ID out of range.
+---@param missionUnitId integer WKSMissionUnit row.
+---@return boolean? completed # Nil outside Cosmic Exploration.
+---@return boolean? gold # Completed with gold.
+function CosmicExploration.IsMissionCompleted(missionUnitId) end
+
+---@class Api.CosmicExploration.Analysis
+---@field Type integer # 1 to 7; its names are Types of the class's WKSCosmoToolClass row (row classJobId - 7).
+---@field Current integer # Analysis data held.
+---@field Needed integer # For the next stage.
+---@field Maximum integer # Most the tool holds at this stage.
+
+---@class Api.CosmicExploration.Research
+---@field Stage integer # Stage of the class's cosmic tool.
+---@field UnlockedStage integer # Highest stage the data is enough for; above Stage the tool can be improved.
+---@field IsMaxStage boolean
+---@field Types Api.CosmicExploration.Analysis[] # The types this stage uses.
+
+---The research of a class's cosmic tool. Raises for another job.
+---@param classJobId integer ClassJob row ID, 8 to 18.
+---@return Api.CosmicExploration.Research? research # A new table; nil outside Cosmic Exploration.
+function CosmicExploration.GetResearch(classJobId) end
 
 ---The current Stellar Mission. Properties are nil once the mission ends.
 ---@class Api.CosmicExploration.Mission
@@ -9090,6 +10519,25 @@ function CosmicExploration.ChooseMission(missionUnitId) end
 ---@return string status Submitted, Unavailable or NativeFault.
 function CosmicExploration.CloseMissions() end
 
+---The planets the open planet window (WKSPlanetSelect) offers, by name in the client
+---language, in window order. Drivingway in Bestways Burrow opens it once the character can
+---visit more than one planet; before that the ride to Sinus Ardorum starts from the menu.
+---API-Lib helper.
+---@return string[]? planets # A new list, empty while the window still fills; nil while it is not open.
+function CosmicExploration.GetPlanetList() end
+
+---Presses Blast Off! for a listed planet; the game asks with SelectYesno, and Yes starts the
+---ride. The planet the character is on is refused. A GameGUI action. API-Lib helper.
+---@param position integer Position in GetPlanetList, 1 to 5.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function CosmicExploration.ChoosePlanet(position) end
+
+---Closes the planet window; open, it keeps the player occupied. A GameGUI action. API-Lib helper.
+---@return boolean submitted
+---@return string status Submitted, Unavailable or NativeFault.
+function CosmicExploration.ClosePlanets() end
+
 ---Presses Report in the current mission's window. A mission whose objectives are complete
 ---ends only when reported. A GameGUI action. API-Lib helper.
 ---@return boolean submitted
@@ -9142,6 +10590,15 @@ function Quest.IsComplete(questId) end
 ---@param questId integer
 ---@return boolean? accepted
 function Quest.IsAccepted(questId) end
+
+---Abandons an accepted quest, as the journal does, without its question. The quest
+---leaves the journal when the server answers. The game refuses it during an event, and
+---the server refuses quests that cannot be abandoned, both without a result here:
+---confirm with Quest.IsAccepted.
+---@param questId integer Quest row ID.
+---@return boolean submitted
+---@return string status Submitted, Rejected (not accepted), Unavailable or NativeFault.
+function Quest.Abandon(questId) end
 
 ---@param questId integer
 ---@return integer? sequence # 0 when the quest is not accepted.
@@ -9335,6 +10792,14 @@ function Quest.InitiateLeve(leveId, difficulty) end
 ---@return boolean submitted
 ---@return string status Submitted, Rejected, Unavailable or NativeFault.
 function Quest.RetryLeve(leveId) end
+
+---Abandons an accepted levequest, as the journal does, without its question. Its
+---allowance is lost. The game refuses it during an event, such as an open levemete
+---menu, without a result here: confirm with Quest.FindLeve.
+---@param leveId integer Leve row ID.
+---@return boolean submitted
+---@return string status Submitted, Rejected (not accepted, or in progress), Unavailable or NativeFault.
+function Quest.AbandonLeve(leveId) end
 
 ---Handle for one hunting log (MonsterNoteRankInfo): the current rank's progress.
 ---@class Api.Quest.HuntingLog
@@ -9588,6 +11053,7 @@ function Quest.GetHuntOrder(orderId) end
 ---@class Api.Quest.HuntBill
 ---@field TypeId integer # MobHuntOrderType row ID, from 0.
 ---@field IsWeekly boolean # An elite mark for the week; else a daily bill.
+---@field IsUnlocked boolean # The character may take this kind.
 ---@field QuestId integer? # The quest that opens it; nil for none.
 ---@field EventItemId integer # The bill, a key item (EventItem row ID).
 ---@field OfferedOrderId integer? # MobHuntOrder row the hunt board offers.
@@ -9599,6 +11065,19 @@ function Quest.GetHuntOrder(orderId) end
 ---the carried bill. Returns fresh tables; nil without a character. API-Lib helper.
 ---@return Api.Quest.HuntBill[]? bills
 function Quest.GetHuntBills() end
+
+---Take the hunt bill a board offers for one kind, without its window. It replaces an
+---unfinished bill of the kind without the game's question. A GameGUI action. API-Lib helper.
+---@param typeId integer Api.Quest.HuntBill.TypeId.
+---@return boolean submitted
+---@return string status Submitted, Locked, NotOffered, AlreadyCarried, NotFound for an unknown kind, Unavailable or NativeFault.
+function Quest.AcceptHuntBill(typeId) end
+
+---Discard the carried hunt bill of one kind; its kills are lost. A GameGUI action. API-Lib helper.
+---@param typeId integer Api.Quest.HuntBill.TypeId.
+---@return boolean submitted
+---@return string status Submitted, NotCarried, NotFound for an unknown kind, Unavailable or NativeFault.
+function Quest.AbandonHuntBill(typeId) end
 
 ---A duty of the Wondrous Tails journal.
 ---@class Api.Quest.WondrousTailsDuty
@@ -9618,6 +11097,25 @@ function Quest.GetHuntBills() end
 ---Return the carried Wondrous Tails journal. Returns a fresh table; nil without one. API-Lib helper.
 ---@return Api.Quest.WondrousTails? journal
 function Quest.GetWondrousTails() end
+
+---A gear slot the week's Fashion Report asks something for.
+---@class Api.Quest.FashionReportTheme
+---@field Slot string # Weapon, Head, Body, Hands, Legs, Feet, Ears, Neck, Wrists, RightRing or LeftRing.
+---@field ThemeId integer # FashionCheckThemeCategory row ID.
+---@field Name string? # The hint, such as "Deep Freeze".
+
+---The week's Fashion Report.
+---@class Api.Quest.FashionReport
+---@field ThemeId integer # FashionCheckWeeklyTheme row ID.
+---@field Theme string?
+---@field HighScore integer # Best score this week, 0 to 100.
+---@field Remaining integer # Judgings left this week.
+---@field Slots Api.Quest.FashionReportTheme[] # Only the slots with a hint.
+
+---Return the week's Fashion Report as the server last told it; GameGUI.OpenFashionReport
+---asks. Returns a fresh table; nil before that. API-Lib helper.
+---@return Api.Quest.FashionReport? report
+function Quest.GetFashionReport() end
 
 ---An enemy of the relic book.
 ---@class Api.Quest.RelicBookEnemy
@@ -9663,6 +11161,27 @@ function Quest.GetRelicBook() end
 ---trusting SpotId 0. Returns a fresh table; nil without one. API-Lib helper.
 ---@return Api.Quest.TreasureMap? map
 function Quest.GetTreasureMap() end
+
+---An undeciphered treasure map in the bags.
+---@class Api.Quest.UndecipheredMap
+---@field ItemId integer
+---@field TreasureHuntRankId integer # TreasureHuntRank row ID, the kind of map.
+---@field MaxPartySize integer # 1 for a solo map, 8 for a party map.
+---@field ContainerType integer # InventoryType value.
+---@field Slot integer # Native zero-based slot number.
+
+---List the undeciphered treasure maps in the bags. Returns fresh tables. API-Lib helper.
+---@return Api.Quest.UndecipheredMap[] maps
+function Quest.GetUndecipheredMaps() end
+
+---Decipher a treasure map from the bags without the game's windows. It takes a cast; then the
+---map is a key item (Quest.GetTreasureMap) that cannot be sold. Only one can be carried.
+---API-Lib helper.
+---@param itemId integer The undeciphered map (Item row ID).
+---@return boolean submitted
+---@return string status NotFound without that map in the bags, AlreadyCarried with a deciphered one, or a status of Actions.Use.
+---@raise string # When the item is no undeciphered treasure map.
+function Quest.DecipherTreasureMap(itemId) end
 
 ---One objective location.
 ---@param index integer Tracked quest.
@@ -9719,6 +11238,18 @@ function Target.Clear() end
 ---@return boolean submitted
 ---@return string status
 function Target.Set(target, requireOnScreen, requireOnScreenOrLineOfSight) end
+
+---Sets your focus target; your target stays. The game shows it in its focus target bar and
+---empties it when the object leaves. Raises for an invalid target.
+---@param target Api.Entity|integer Entity handle or object ID.
+---@return boolean submitted
+---@return string status Submitted, Rejected (not targetable now), Unavailable (no such object) or NativeFault.
+function Target.SetFocus(target) end
+
+---Clears your focus target.
+---@return boolean submitted
+---@return string status
+function Target.ClearFocus() end
 
 ---Interacts with an object. Raises for an invalid target or option. The object becomes
 ---the hard target first, as with the game's own interaction input (a gathering point
@@ -12765,8 +14296,7 @@ function Waymarks.PlaceSavedPreset(slot) end
 
 ---Sign markers (target markers) in the game's slot order: 1 to 5 Attack1 to Attack5,
 ---6 to 8 Bind1 to Bind3, 9 and 10 Ignore1 and Ignore2, 11 Square, 12 Circle, 13 Cross,
----14 Triangle, 15 to 17 Attack6 to Attack8. Read-only; players and addons set them with
----Chat.Send("/mk attack1 <t>").
+---14 Triangle, 15 to 17 Attack6 to Attack8. Your party sees them too.
 ---@class Api.Markers
 ---@field Count integer # 17.
 ---@field Names string[] # Attack1 ... Attack8 in slot order.
@@ -12782,6 +14312,22 @@ function Markers.Get(slot) end
 ---@param objectId integer
 ---@return integer? slot
 function Markers.FindSlot(objectId) end
+
+---Puts a sign on an object, as /mk does. A sign moves from its last object. Raises for a
+---bad slot or an invalid target.
+---@param slot integer 1 to 17.
+---@param target Api.Entity|integer Entity handle or object ID.
+---@return boolean submitted
+---@return string status Submitted, Rejected, Unavailable (no such object) or NativeFault.
+---@return integer? result The game's code: 0 done, 2 this sign changed less than 500 ms ago, 3 limit reached, 4 not allowed now, 5 busy.
+function Markers.Set(slot, target) end
+
+---Takes a sign away. Returns the same values as Set.
+---@param slot integer 1 to 17.
+---@return boolean submitted
+---@return string status
+---@return integer? result
+function Markers.Clear(slot) end
 
 -- ============================================================================
 -- MinionCore: building bot modes and combat routines
@@ -14262,6 +15808,449 @@ function Combat.FindCleanseTarget(maxDistance) end
 ---@return number? percent
 function Combat.GetHpAfterPending(target) end
 
+---An entry of the glamour dresser. An outfit is one entry that holds several pieces.
+---@class Api.Glamour.DresserItem
+---@field Index integer # Position in the dresser, 1 to 800, for Glamour.RestoreItem.
+---@field ItemId integer # The item, or the outfit (MirageStoreSetItem row ID).
+---@field IsHQ boolean
+---@field Stains integer[]? # The two dyes (Stain row IDs, 0 none); nil for an outfit.
+---@field Pieces integer[]? # Item IDs of the stored pieces; nil unless it is an outfit.
+---@field MissingPieces integer[]? # Item IDs of the pieces not stored; nil unless it is an outfit.
+
+---@class Api.Glamour.Dresser
+---@field Items Api.Glamour.DresserItem[]
+---@field FreeSlots integer # Of 800.
+---@field IsBusy boolean # An item is on its way into the dresser; nothing else is taken until then.
+
+---@class Api.Glamour.PlateItem
+---@field Slot "MainHand"|"OffHand"|"Head"|"Body"|"Hands"|"Legs"|"Feet"|"Earrings"|"Necklace"|"Bracelets"|"RingRight"|"RingLeft"
+---@field ItemId integer
+---@field IsHQ boolean
+---@field Stains integer[] # The two dyes (Stain row IDs, 0 none).
+
+---Why an item was not stored or taken out:
+---`not_allowed` it cannot be stored there, or is no matching piece of the outfit;
+---`has_materia` storing would destroy its materia; `damaged` not repaired in full;
+---`already_stored`; `equipped`; `unique_owned` unique and already carried;
+---`no_room` in the bags; `missing` not where it should be taken from.
+---@alias Api.Glamour.Reason "not_allowed"|"has_materia"|"damaged"|"already_stored"|"equipped"|"unique_owned"|"no_room"|"missing"
+
+---The glamour dresser, the glamour plates and the armoire.
+---@class Api.Glamour
+Glamour = {}
+
+---The glamour dresser's content. The game loads it when the dresser's window opens and drops it
+---when you leave the zone.
+---@return Api.Glamour.Dresser? dresser # A new table; nil until the game loaded it.
+function Glamour.GetDresser() end
+
+---Store one item in the dresser for one Glamour Prism (item 21800). The dresser's window must be
+---open. The item's dyes stay, its spiritbond and signature are lost.
+---@param containerType integer # InventoryType: a bag or an armoury chest container.
+---@param slot integer # Native zero-based slot number.
+---@return boolean submitted
+---@return string status # Submitted, Rejected (see reason), Unavailable (window closed, dresser not loaded, busy or full, or no prism) or NativeFault.
+---@return Api.Glamour.Reason? reason
+function Glamour.StoreItem(containerType, slot) end
+
+---Store pieces of one outfit for one Glamour Prism each. They become one entry, or join the entry
+---that holds the outfit already. All pieces must have the same quality.
+---@param outfitId integer # MirageStoreSetItem row ID, an Item row ID.
+---@param pieces (Api.InventorySlot|{ ContainerType: integer, Slot: integer })[] # 1 to 9 pieces, in any order.
+---@return boolean submitted
+---@return string status # As Glamour.StoreItem.
+---@return Api.Glamour.Reason? reason
+---@raise string # When the outfit does not exist or a piece is no slot.
+function Glamour.StoreOutfit(outfitId, pieces) end
+
+---Put an entry of the dresser back into the bags. The dresser's window must be open.
+---@param index integer # Api.Glamour.DresserItem.Index.
+---@param pieces? integer[] # Item IDs of the pieces to take out of an outfit. Default: all stored pieces.
+---@return boolean submitted
+---@return string status # Submitted, Rejected (see reason), Unavailable (window closed, empty entry, no room, or a unique item you carry) or NativeFault.
+---@return Api.Glamour.Reason? reason # `missing` when a named item is no piece of the entry.
+function Glamour.RestoreItem(index, pieces) end
+
+---Ask the server for the glamour plates, from anywhere. Nothing is sent when they are loaded in this
+---zone already; the game drops them when you leave it.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable or NativeFault.
+function Glamour.RequestPlates() end
+
+---The 20 glamour plates, see Glamour.RequestPlates.
+---@return Api.Glamour.PlateItem[][]? plates # A new list of 20 plates with their filled slots; nil until the game loaded them.
+function Glamour.GetPlates() end
+
+---Change slots of a glamour plate and save it. The dresser's window must be open and the plates
+---loaded. The items must be in the dresser, also as a piece of an outfit, or in the armoire; they keep
+---the dyes they are stored with.
+---@param plate integer # 1 to 20.
+---@param items table<string, integer|false> # [Api.Glamour.PlateItem.Slot] = Item row ID, or false to empty the slot. Slots not named stay.
+---@return boolean submitted
+---@return string status # Submitted, Rejected (see reason), Unavailable (window closed, dresser busy, or plates not loaded) or NativeFault.
+---@return Api.Glamour.Reason? reason # `not_allowed` when the item does not fit the slot, `missing` when it is not stored.
+---@raise string # For an unknown slot name.
+function Glamour.SavePlate(plate, items) end
+
+---Apply a glamour plate to the worn gear. The game allows it in towns and other sanctuaries. To
+---change gear and plate together use Gearsets.Equip with a gearset linked to a plate.
+---@param plate integer # 1 to 20.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable (not here, or a plate is being applied) or NativeFault.
+function Glamour.ApplyPlate(plate) end
+
+---Ask the server for the armoire's content, from anywhere. Nothing is sent when it is loaded or on
+---its way; it stays loaded until you log out.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable or NativeFault.
+function Glamour.RequestArmoire() end
+
+---The items in the armoire.
+---@return integer[]? itemIds # A new sorted list; nil until the game loaded it, see Glamour.RequestArmoire.
+function Glamour.GetArmoire() end
+
+---Store an item from the bags or the armoury chest in the armoire. The armoire's window must be open.
+---@param itemId integer # Item row ID.
+---@return boolean submitted
+---@return string status # Submitted, Rejected (see reason), Unavailable (window closed or not loaded) or NativeFault.
+---@return Api.Glamour.Reason? reason
+function Glamour.StoreInArmoire(itemId) end
+
+---Take an item out of the armoire into the bags or the armoury chest. The armoire's window must be open.
+---@param itemId integer # Item row ID.
+---@return boolean submitted
+---@return string status # As Glamour.StoreInArmoire.
+---@return Api.Glamour.Reason? reason
+function Glamour.TakeFromArmoire(itemId) end
+
+---What a hotbar slot shows. The comment names the slot's ID.
+---@class Api.HotbarSlotType
+---@field Empty integer # 0.
+---@field Action integer # 1: Action row.
+---@field Item integer # 2: Item row; HQ adds 1000000.
+---@field EventItem integer # 4: EventItem row.
+---@field Emote integer # 6: Emote row.
+---@field Macro integer # 7: macro number; a shared macro adds 256.
+---@field Marker integer # 8: Marker row.
+---@field CraftAction integer # 9: CraftAction row.
+---@field GeneralAction integer # 10: GeneralAction row.
+---@field BuddyAction integer # 11: BuddyAction row.
+---@field MainCommand integer # 12: MainCommand row.
+---@field Companion integer # 13: Companion (minion) row.
+---@field GearSet integer # 15: gearset number less 1.
+---@field PetAction integer # 16: PetAction row.
+---@field Mount integer # 17: Mount row.
+---@field FieldMarker integer # 18: FieldMarker row.
+---@field Recipe integer # 20: Recipe row.
+---@field ChocoboRaceAbility integer # 21: ChocoboRaceAbility row.
+---@field ChocoboRaceItem integer # 22: ChocoboRaceItem row.
+---@field ExtraCommand integer # 24: ExtraCommand row.
+---@field PvPQuickChat integer # 25: QuickChat row.
+---@field PvPCombo integer # 26: ActionComboRoute row.
+---@field SquadronOrder integer # 27: BgcArmyAction row.
+---@field PerformanceInstrument integer # 29: Perform row.
+---@field Collection integer # 30: McGuffin row.
+---@field Ornament integer # 31: Ornament row.
+---@field LostFindsItem integer # 32: MYCTemporaryItem row.
+---@field Glasses integer # 33: Glasses row.
+---@field PhantomAction integer # 34.
+---@field QuickPanel integer # 35.
+---@type Api.HotbarSlotType
+HotbarSlotType = {}
+
+---HotbarSlotType names by value.
+---@type table<integer, string>
+HotbarSlotTypeNames = {}
+
+---@class Api.HotbarSlot
+---@field Type integer # HotbarSlotType.
+---@field Id integer # Row ID or index of that type, see HotbarSlotType.
+
+---The hotbars of the current job, or in a PvP area the PvP hotbars. A change is saved by the game as
+---if the player made it; on a hotbar the player shares between jobs it holds for all of them.
+---@class Api.Hotbars
+---@field Count integer # 18: the hotbars 1 to 10, then the cross hotbars 1 to 8.
+---@field SlotCount integer # 16; a normal hotbar shows 12.
+Hotbars = {}
+
+---The filled slots of a hotbar.
+---@param hotbar integer # 1 to Hotbars.Count.
+---@return table<integer, Api.HotbarSlot>? slots # A new table by slot number; nil until the game loaded the hotbars.
+function Hotbars.Get(hotbar) end
+
+---What one slot holds, without creating a table.
+---@param hotbar integer # 1 to Hotbars.Count.
+---@param slot integer # 1 to Hotbars.SlotCount.
+---@return integer? type # HotbarSlotType; nil until the game loaded the hotbars.
+---@return integer? id
+function Hotbars.GetSlot(hotbar, slot) end
+
+---Fill a slot. The game does not check whether the character owns what the slot shows.
+---@param hotbar integer # 1 to Hotbars.Count.
+---@param slot integer # 1 to Hotbars.SlotCount.
+---@param type integer # HotbarSlotType other than Empty.
+---@param id integer # Row ID or index of that type.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable or NativeFault.
+function Hotbars.Set(hotbar, slot, type, id) end
+
+---Empty a slot.
+---@param hotbar integer # 1 to Hotbars.Count.
+---@param slot integer # 1 to Hotbars.SlotCount.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable or NativeFault.
+function Hotbars.Clear(hotbar, slot) end
+
+---Use a slot as its key would. To use an action, prefer Actions.Use, which tells whether it worked.
+---@param hotbar integer # 1 to Hotbars.Count.
+---@param slot integer # 1 to Hotbars.SlotCount.
+---@return boolean submitted # The game took the key press; it can still refuse the action.
+---@return string status # Submitted, Unavailable (empty slot) or NativeFault.
+function Hotbars.Use(hotbar, slot) end
+
+---@class Api.Macro
+---@field Name string # 1 to 20 characters.
+---@field Lines string[] # Chat commands, up to Macros.LineCount lines of 180 characters. Get leaves out the empty ones at the end.
+---@field IconId integer? # Icon ID; Set uses 66001, the first macro icon, without one.
+
+---The macros of the character and the shared ones, numbered 0 to 99 as in the macro window. A change
+---is saved by the game and shows on the hotbars at once. Every function raises for a missing number or one outside 0
+---to 99.
+---@class Api.Macros
+---@field LineCount integer # Lines a macro holds.
+Macros = {}
+
+---@param number integer # 0 to 99.
+---@param shared? boolean # A macro of the Shared tab. Default: false.
+---@return Api.Macro? macro # A new table; nil for an empty place.
+function Macros.Get(number, shared) end
+
+---Replace the macro at a number, also a used one. Look with Macros.Get first.
+---@param number integer # 0 to 99.
+---@param macro Api.Macro
+---@param shared? boolean # A macro of the Shared tab. Default: false.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable or NativeFault.
+---@raise string # When the name or a line is too long or holds control characters (such as the game's auto-translate codes).
+function Macros.Set(number, macro, shared) end
+
+---Delete a macro.
+---@param number integer # 0 to 99.
+---@param shared? boolean # A macro of the Shared tab. Default: false.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable or NativeFault.
+function Macros.Clear(number, shared) end
+
+---Run a macro. It replaces a running one, unless that one uses /macrolock.
+---@param number integer # 0 to 99.
+---@param shared? boolean # A macro of the Shared tab. Default: false.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable (empty macro, or a locked one runs) or NativeFault.
+function Macros.Run(number, shared) end
+
+---Stop the running macro.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable without a running macro, or NativeFault.
+function Macros.Stop() end
+
+---@return boolean running
+function Macros.IsRunning() end
+
+---A character of the friend list or the Free Company. A new table.
+---@class Api.Social.Character
+---@field ContentId string # Exact decimal ID.
+---@field Name string
+---@field IsOnline boolean
+---@field OnlineStatusIds integer[] # OnlineStatus row IDs.
+---@field HomeWorldId integer
+---@field CurrentWorldId integer
+---@field TerritoryId integer # TerritoryType row ID; 0 while offline or hidden.
+---@field ClassJobId integer # 0 while offline or hidden.
+---@field GrandCompany integer # GrandCompany row ID, 0 for none.
+---@field FreeCompanyTag string # Without brackets.
+---@field IsPending boolean # A friend request nobody answered yet.
+
+---@class Api.Social.Linkshell
+---@field Number integer # 1 to 8, the number in chat commands such as /linkshell1 and /cwlinkshell1.
+---@field Name string
+
+---The friend list, the Free Company's members and the linkshells, as the server last sent them.
+---@class Api.Social
+Social = {}
+
+---@return Api.Social.Character[]? friends # A new list; nil while it cannot be read. Ask with Social.RequestFriends for the current state.
+function Social.GetFriends() end
+
+---Ask the server for the friend list, as its window does. The answer takes a moment.
+---@return boolean submitted
+---@return string status # Submitted, Pending within one second of the last request, Unavailable or NativeFault.
+function Social.RequestFriends() end
+
+---The members of the character's Free Company. Before Social.RequestCompanyMembers was answered the
+---list can hold only a part of them.
+---@return Api.Social.Character[]? members # A new list, empty without a company; nil while it cannot be read.
+function Social.GetCompanyMembers() end
+
+---Ask the server for the Free Company's members, as its window does. The answer takes a moment.
+---@return boolean submitted
+---@return string status # Submitted, Pending within one second of the last request, Unavailable or NativeFault.
+function Social.RequestCompanyMembers() end
+
+---@return Api.Social.Linkshell[]? linkshells # A new list; nil while it cannot be read.
+function Social.GetLinkshells() end
+
+---@return Api.Social.Linkshell[]? linkshells # A new list; nil while it cannot be read.
+function Social.GetCrossWorldLinkshells() end
+
+---The last player you examined.
+---@class Api.Social.Examined
+---@field EntityId integer
+---@field Name string
+---@field HomeWorldId integer # World row ID.
+---@field ClassJobId integer
+---@field Level integer
+---@field SyncedLevel integer # 0 while not synced.
+---@field ItemLevel integer # Average.
+---@field TitleId integer # Title row ID, 0 for none.
+---@field GrandCompany integer # GrandCompany row ID, 0 for none.
+---@field GrandCompanyRank integer
+---@field Attributes table<integer, integer> # By BaseParam row ID, such as 7 HP and 27 Critical Hit; only those above 0.
+
+---Asks the server for a player's gear and attributes, without the game's window. Read
+---them with Social.GetExamined, and the gear with
+---Inventory.GetSlot(InventoryType.Examine, slot), in the slots of InventoryType.EquippedItems.
+---As with the game's own Examine, the player is told. Raises for an invalid target.
+---@param target Api.Entity|integer Entity handle or object ID of a player, also your own.
+---@return boolean submitted
+---@return string status # Submitted, Pending (an answer is awaited, or the last request is less than a second old), Rejected (not a player), Unavailable (no such object) or NativeFault.
+function Social.RequestExamine(target) end
+
+---@return Api.Social.Examined? player # A new table; nil until the server answered. The game's own Examine window fills it too.
+function Social.GetExamined() end
+
+---@class Api.Mail.Attachment
+---@field ItemId integer
+---@field IsHQ boolean
+---@field Count integer
+
+---A letter in the open mailbox. A new table.
+---@class Api.Mail.Letter
+---@field Index integer # Position in the list, from 1. Moves up when an earlier letter is deleted.
+---@field SenderId string # Exact decimal ID.
+---@field SenderName string
+---@field SentAt integer # Unix seconds.
+---@field Kind "Player"|"Reward"|"GameMaster" # Reward: purchases and gifts of the game.
+---@field IsRead boolean
+---@field Preview string # The start of the message.
+---@field Gil integer # Attached gil.
+---@field Attachments Api.Mail.Attachment[] # Up to 5; empty once taken.
+
+---The mailbox. The letters are loaded while the letter list (LetterList) of a mailbox or delivery
+---moogle is open.
+---@class Api.Mail
+Mail = {}
+
+---Unread letters, known without a mailbox.
+---@return integer? count # Nil while it cannot be read.
+function Mail.GetUnreadCount() end
+
+---@return Api.Mail.Letter[]? letters # A new list, newest first; nil while no mailbox is open. Empty for a moment after it opened.
+function Mail.GetLetters() end
+
+---Take everything attached to a letter into the bags. The letter's Attachments are empty once the
+---server answered; take from the next letter then.
+---@param letter Api.Mail.Letter # From Mail.GetLetters.
+---@return boolean submitted
+---@return string status # Submitted, Stale (another letter stands there now; read the list again), Unavailable (mailbox closed or nothing attached) or NativeFault.
+function Mail.TakeAttachments(letter) end
+
+---Delete a letter. Refused while something is attached, which would be lost.
+---@param letter Api.Mail.Letter # From Mail.GetLetters.
+---@return boolean submitted
+---@return string status # Submitted, Stale (another letter stands there now; read the list again), Unavailable (mailbox closed or something attached) or NativeFault.
+function Mail.Delete(letter) end
+
+---Party Finder categories, in the order of its window.
+---@class Api.PartyFinderCategory
+---@field None integer # 0.
+---@field DutyRoulette integer # 1.
+---@field Dungeons integer # 2.
+---@field Guildhests integer # 3.
+---@field Trials integer # 4.
+---@field Raids integer # 5.
+---@field HighEndDuty integer # 6.
+---@field PvP integer # 7.
+---@field GoldSaucer integer # 8.
+---@field Fates integer # 9.
+---@field TreasureHunt integer # 10.
+---@field TheHunt integer # 11.
+---@field GatheringForays integer # 12.
+---@field DeepDungeons integer # 13.
+---@field FieldOperations integer # 14.
+---@field VariantAndCriterionDungeons integer # 15.
+---@field Other integer # 16.
+---@type Api.PartyFinderCategory
+PartyFinderCategory = {}
+
+---PartyFinderCategory names by value.
+---@type table<integer, string>
+PartyFinderCategoryNames = {}
+
+---One place of a recruiting party.
+---@class Api.PartyFinder.Slot
+---@field ClassJobIds integer[] # ClassJob row IDs the place accepts.
+---@field MemberClassJobId integer? # The job that took the place; nil while it is free.
+
+---A Party Finder recruitment. A new table.
+---@class Api.PartyFinder.Listing
+---@field Id string # For PartyFinder.OpenListing.
+---@field Category integer # PartyFinderCategory.
+---@field ContentFinderConditionId integer? # The duty, when one is chosen.
+---@field ContentRouletteId integer? # The roulette, when one is chosen.
+---@field LeaderName string
+---@field Comment string
+---@field HomeWorldId integer # Of the leader.
+---@field CurrentWorldId integer # Of the leader.
+---@field SecondsLeft integer
+---@field MinimumItemLevel integer # 0 for none.
+---@field Languages integer[] # Language values the party speaks.
+---@field Slots Api.PartyFinder.Slot[] # The places of the leader's party, at most 8.
+---@field SlotCount integer # Places of the recruitment.
+---@field MemberCount integer # Filled places.
+---@field PartyCount integer # Parties of the recruitment.
+---@field IsPrivate boolean # Joining needs a password.
+---@field IsAllianceRaid boolean
+---@field IsWorldOnly boolean # Only for players of the leader's current world.
+---@field IsOnePlayerPerJob boolean
+---@field IsDutyCompletion boolean # Objective "Duty Completion".
+---@field IsPractice boolean # Objective "Practice".
+---@field IsLoot boolean # Objective "Loot".
+---@field IsUnrestricted boolean # Duty setting "Unrestricted Party".
+---@field IsMinimumItemLevel boolean # Duty setting "Minimum IL".
+---@field IsEchoSilenced boolean # Duty setting "Silence Echo".
+---@field WelcomesBeginners boolean
+
+---The Party Finder. The game holds recruitments only while its window (LookingForGroup) is open;
+---Chat.Send("/pfinder") opens it and GameGUI.ClosePartyFinder closes it.
+---@class Api.PartyFinder
+PartyFinder = {}
+
+---The recruitments of the last answer. One request returns at most 50, so ask per category for more.
+---@return Api.PartyFinder.Listing[]? listings # A new list; nil while the window is closed.
+function PartyFinder.GetListings() end
+
+---Ask the server for recruitments. The answer replaces the list a moment later.
+---@param category? integer # PartyFinderCategory; None asks for all. Default: repeat the last search.
+---@return boolean submitted
+---@return string status # Submitted, Pending within one second of the last request, Unavailable (window closed) or NativeFault.
+function PartyFinder.RequestListings(category) end
+
+---Open the details of a recruitment (window LookingForGroupDetail), where the player can join.
+---@param id string # Listing.Id.
+---@return boolean submitted
+---@return string status # Submitted, Unavailable (window closed) or NativeFault.
+function PartyFinder.OpenListing(id) end
+
 ---A submarine voyage sector (SubmarineExploration row). A new table.
 ---@class Api.Workshop.Sector
 ---@field Id integer # SubmarineExploration row ID.
@@ -14304,9 +16293,8 @@ function Combat.GetHpAfterPending(target) end
 ---@class Api.Workshop.Vessel
 ---@field Rank integer
 ---@field Build Api.Workshop.Build
----@field Unlocked integer[]|table<integer, boolean> # Sector IDs seen unlocked.
+---@field Unlocked integer[]|table<integer, boolean> # Unlocked sector IDs, such as Workshop.GetSectorProgress().Unlocked.
 ---@field Maps? integer[] # Maps the vessel may visit (the map selection's); nil for any.
----@field KnownMaps? integer[]|table<integer, boolean> # Maps whose unlocked sectors are known; nil for all.
 ---@field Fuel? integer # Tanks available; nil for no limit.
 
 ---A registered submarine's part from the inventory.
@@ -14317,11 +16305,11 @@ function Combat.GetHpAfterPending(target) end
 ---@field Condition number # 0 to 1; 0 = broken, the vessel cannot sail.
 ---@field RepairMaterials integer # Magitek repair materials (Workshop.RepairItemId) one repair uses.
 
----Free Company submarine voyages as data and math (API-Lib). Sectors, maps, ranks and
----parts are read from the game sheets on first use; the unlock graph, breakpoints and loot
----table are community data shipped with API-Lib. The formulas are the open-source
----SubmarineTracker plugin's (a single public source, not compared with the game's preview
----yet): survey floor(SurveyDurationmin * 7000 / (speed * 100) * 60) s, travel
+---Free Company submarines: the registered vessels and the company's sectors (native,
+---only inside the company workshop), and voyages as data and math (API-Lib). Sectors, maps,
+---ranks and parts are read from the game sheets on first use; the unlock graph, breakpoints
+---and loot table are community data shipped with API-Lib. Distance, duration and fuel equal
+---the game's voyage planner: survey floor(SurveyDurationmin * 7000 / (speed * 100) * 60) s, travel
 ---floor(leg * 3990 / (speed * 100) * 60) s per 3D leg from the map's starting point, plus
 ---12 h; distance floor(leg * 0.035) + SurveyDistance per sector; fuel the sum of
 ---CeruleumTankReq. The workshop windows are GameGUI.GetWorkshopMenu and its neighbours.
@@ -14330,6 +16318,27 @@ function Combat.GetHpAfterPending(target) end
 ---@field RepairItemId integer # Magitek repair materials, 10373.
 ---@type Api.Workshop
 Workshop = {}
+
+---A registered submarine. A new table.
+---@class Api.Workshop.Submarine
+---@field Slot integer # Registration slot, 1 to 4 (Workshop.GetParts).
+---@field Name string
+---@field Rank integer
+---@field Status "available"|"returned"|"underway" # returned: its report waits at the voyage panel.
+---@field ReturnTime integer # Unix seconds (World.GetServerTime) of the current voyage's return; 0 in port.
+---@field Exp integer
+---@field NextExp integer # Exp the next rank needs.
+---@field Parts integer[] # Four SubmarinePart row IDs: hull, stern, bow, bridge.
+---@field Sectors integer[] # The voyage's sectors in order.
+---@field Build Api.Workshop.Build # Stats with parts and rank, as Workshop.GetBuild returns them.
+
+---The Free Company's registered submarines in registration order.
+---@return Api.Workshop.Submarine[]? submarines # Nil outside the company workshop and until the voyage control panel listed the vessels once.
+function Workshop.GetSubmarines() end
+
+---The sectors the company has unlocked and explored, by SubmarineExploration row ID.
+---@return { Unlocked: table<integer, boolean>, Explored: table<integer, boolean> }? progress # New sets; nil outside the company workshop and until the game loaded them.
+function Workshop.GetSectorProgress() end
 
 ---@param sectorId integer SubmarineExploration row ID.
 ---@return Api.Workshop.Sector? sector # Nil for an unknown sector or a starting point.
@@ -14377,7 +16386,7 @@ function Workshop.GetSectorValue(sectorId, build) end
 function Workshop.ChooseRoute(vessel) end
 
 ---The four parts of a registered submarine from the inventory (container 25004, five slots
----per vessel in registration order; unverified on the current patch). Only inside the
+---per vessel in registration order). Only inside the
 ---company's house, where the game loads it.
 ---@param vessel integer Registration slot, 1 to 4.
 ---@return Api.Workshop.Part[]? parts # Nil while a part is missing.

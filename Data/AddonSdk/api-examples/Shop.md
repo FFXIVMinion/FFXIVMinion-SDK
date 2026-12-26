@@ -196,14 +196,15 @@ log("Market gear: " .. (marketGear and (#marketGear .. " pieces") or tostring(st
 
 ### Read the open shop's offers
 
-What the open gil shop, currency shop or gear exchange shows, position by position.
+What the open gil shop, currency shop, gear exchange or free shop shows, position by position.
 
-Read-only. Uses `Shop.GetGilShop`, `Shop.GetExchangeShop`, `Shop.GetInclusionShop`, `Api.GilShop:GetOffer`, `Api.ExchangeShop:GetOffer`, `Api.ExchangeShopOffer:GetReceive`, `Api.ExchangeShopOffer:GetCost`.
+Read-only. Uses `Shop.GetGilShop`, `Shop.GetExchangeShop`, `Shop.GetInclusionShop`, `Shop.GetFreeShop`, `Api.GilShop:GetOffer`, `Api.ExchangeShop:GetOffer`, `Api.ExchangeShopOffer:GetReceive`, `Api.ExchangeShopOffer:GetCost`.
 
 ```lua
 local gil = Shop.GetGilShop()
 local exchange = Shop.GetExchangeShop()
 local inclusion = Shop.GetInclusionShop()
+local free = Shop.GetFreeShop()
 if gil then
     local offer = gil:GetOffer(1)
     log(string.format("Shop: gil shop, %d offers; first %s for %s gil", gil.OfferCount or 0,
@@ -221,6 +222,10 @@ elseif exchange then
 elseif inclusion then
     log(string.format("Shop: gear exchange, tab %d of %d, series %d, %d rows", inclusion.CurrentTab,
         inclusion.TabCount, inclusion.CurrentSeries, inclusion.RowCount))
+elseif free then
+    local item = free.Items[1]
+    log(string.format("Shop: free shop, %d items; first %s%s", #free.Items,
+        Items.GetItemName(item and item.ItemId or 0) or "-", item and item.IsLocked and " (locked)" or ""))
 else
     log("Shop: no shop window open")
 end
@@ -326,6 +331,7 @@ end
 - `Shop.GetGilShop()`: See recipe "Buy an item at the open gil shop".
 - `Shop.GetExchangeShop()`: See recipe "Read the open shop's offers".
 - `Shop.GetInclusionShop()`: The open gear vendor exchange window, or nil while it is closed. See recipe "Read the open shop's offers".
+- `Shop.GetFreeShop()`: The open free shop, or nil while it is closed. See recipe "Read the open shop's offers".
 - `Shop.FindGilShopOffer(itemId, isHQ)`: Return the gil shop offer of an item. See recipe "Buy an item at the open gil shop".
 - `Shop.Buy(itemId, quantity, isHQ)`: Buy an item from the open gil shop after the window's own rules: the shop is idle, the quantity fits the stack, a unique item is not owned, the total price fits and the character carries that much gil. See recipe "Buy an item at the open gil shop".
 - `Shop.ConfirmPurchase(yes)`: Answer the question the game asks after Shop.Buy ("Purchase 2 Potion for 56 gil?") or Shop.Exchange ("Exchange 910 MGC for the following item?", or a gear vendor's ShopExchangeItemDialog). See recipe "Buy an item at the open gil shop".
@@ -333,7 +339,7 @@ end
 - `Shop.SelectExchangeTab(tab, index)`: Shows a tab of the open currency shop's exchange window. See recipe "Exchange currency for an item".
 - `Shop.SelectInclusionTab(tab, index)`: Shows a tab of the open gear or scrip vendor's exchange window (InclusionShop); its series list goes back to the placeholder. See recipe "Exchange currency for an item".
 - `Shop.SelectInclusionSeries(series, index)`: Shows a series of the shown tab of a gear or scrip vendor's exchange window (InclusionShop). See recipe "Exchange currency for an item".
-- `Shop.CloseExchange(index)`: Closes the open exchange window, a currency shop's or a gear vendor's (InclusionShop), which ends the NPC's event. See recipe "Exchange currency for an item".
+- `Shop.CloseExchange(index)`: Closes the open exchange window, a currency shop's, a gear vendor's (InclusionShop) or a free shop's (FreeShop), which ends the NPC's event. See recipe "Exchange currency for an item".
 - `Shop.GetMenuTexts(handlerId)`: The menu texts that lead to a shop or an NPC service, in the client language: its own option text (GilShop or SpecialShop Name, CustomTalk MainOption such as "Repair Gear"), then those of the submenus and tabbed exchanges that open it (InclusionShop ShopName, such as "Scrip Exchange"). See recipe "Find the nearest vendor that sells an item".
 - `Shop.FindMenders(territoryId)`: Where menders stand: NPCs that repair gear for gil, without those marked with Shop.MarkVendorAbsent. See recipe "Repair the worn gear at a mender".
 - `Shop.FindNearestMender(options)`: The mender nearest to the player, ranked like Shop.FindNearestVendor. See recipe "Repair the worn gear at a mender".

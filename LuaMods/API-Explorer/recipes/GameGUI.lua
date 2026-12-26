@@ -138,6 +138,33 @@ local function SendCommand(name, x, y, z, ...)
 end]],
     },
     {
+        id = "ItemMenu",
+        title = "Use the game's item menu",
+        summary = "Open the menu of a bag stack, read what the game offers for it and close it again.",
+        uses = { "Inventory.GetSlot", "GameGUI.OpenItemMenu", "GameGUI.GetItemMenu", "GameGUI.CloseItemMenu" },
+        example = [[
+-- The menu shows a moment after OpenItemMenu: open it, then read on a later
+-- update. GameGUI.ChooseItemMenuEntry(text) takes an entry instead.
+local function OpenMenu(containerType, slot)
+    local stack = Inventory.GetSlot(containerType, slot)
+    if not stack or stack.ItemId == 0 then
+        return false, "Empty"
+    end
+    return GameGUI.OpenItemMenu(containerType, slot)
+end
+
+local function ReadMenu()
+    local menu = GameGUI.GetItemMenu()
+    if not menu then
+        return nil
+    end
+    for position, entry in ipairs(menu.Entries) do
+        log(("Item menu: %d %s%s"):format(position, entry.Text, entry.IsEnabled and "" or " (greyed out)"))
+    end
+    return GameGUI.CloseItemMenu()
+end]],
+    },
+    {
         id = "ItemMenuEntry",
         title = "Add an entry to the item menu",
         summary = "Your own lines in the right-click menu of bag stacks: one on every stack, one only on high-quality meals.",
@@ -434,6 +461,45 @@ local function CloseInventory()
 end]],
     },
     {
+        id = "EntrustDuplicates",
+        title = "Entrust duplicates to a retainer",
+        summary = "A step function that moves every stackable the retainer already holds out of the bags, except the items to keep.",
+        uses = { "GameGUI.OpenEntrustDuplicates", "GameGUI.GetEntrustDuplicates", "GameGUI.ToggleEntrustItem",
+            "GameGUI.ConfirmEntrustDuplicates", "GameGUI.CloseEntrustDuplicates", "GameGUI.GetEntrustProgress",
+            "GameGUI.CloseEntrustProgress" },
+        example = [[
+-- With the retainer's inventory open: its menu's first choice.
+local keep = { [5106] = true } -- Item IDs that stay in the bags
+local asked = false
+
+-- Call it about every half second. Returns true once everything has moved.
+local function EntrustStep()
+    local progress = GameGUI.GetEntrustProgress()
+    local items = GameGUI.GetEntrustDuplicates()
+    if items and #items > 0 then
+        local moving = #items
+        for row, item in ipairs(items) do
+            if keep[item.ItemId] then
+                GameGUI.ToggleEntrustItem(row) -- every row starts ticked
+                moving = moving - 1
+            end
+        end
+        if moving > 0 then
+            GameGUI.ConfirmEntrustDuplicates()
+            return false
+        end
+        GameGUI.CloseEntrustDuplicates()
+        return true
+    elseif asked and progress == 1 then
+        GameGUI.CloseEntrustProgress()
+        return true
+    elseif not asked then
+        asked = GameGUI.OpenEntrustDuplicates()
+    end
+    return false
+end]],
+    },
+    {
         id = "WorkshopVoyage",
         title = "Send a submarine and collect its report",
         summary = "Step functions for the voyage panel: choose a map, select sectors by letter, preview and deploy; finalize a returned voyage.",
@@ -522,11 +588,146 @@ local function BuyFirstCreditItemStep(quantity)
         return GameGUI.AnswerYesNo(true)
     end
     local shop = GameGUI.GetCompanyCreditShop()
+    if shop and not shop.CanBuy then -- your company rank may not spend credits
+        GameGUI.CloseCompanyCreditShop()
+        return false, shop.Reason
+    end
     if not shop or (shop.Credits or 0) < (shop.Cost or 0) * quantity then
         GameGUI.CloseCompanyCreditShop()
         return false, "not enough credits"
     end
     return GameGUI.BuyCompanyCreditItem(1, quantity)
+end]],
+    },
+    {
+        id = "CompanyProject",
+        title = "Read and supply the workshop project",
+        summary = "Functions that list what the project's phase still needs and hand one material over, from the fabrication station's menu.",
+        uses = { "GameGUI.GetWorkshopMenu", "GameGUI.SelectMenuOption", "GameGUI.GetCompanyProject",
+            "GameGUI.ContributeProjectMaterial", "GameGUI.GetWorkshopQuestion", "GameGUI.AnswerYesNo", "GameGUI.CloseCompanyProject" },
+        example = [[
+-- { [itemId] = amount still needed }, or nil while the window opens.
+local function MissingMaterials()
+    local project = GameGUI.GetCompanyProject()
+    if not project then
+        local menu = GameGUI.GetWorkshopMenu()
+        if menu and menu.Kind == "project" and menu.Contribute then
+            GameGUI.SelectMenuOption(menu.Contribute)
+        end
+        return nil
+    end
+    local missing = {}
+    for _, material in ipairs(project.Materials) do
+        missing[material.ItemId] = (material.Needed - material.Delivered) * material.Quantity
+    end
+    GameGUI.CloseCompanyProject()
+    return missing
+end
+
+-- The materials go to the company. The item request window opens next: fill it with
+-- Agent.NpcTrade.StageRequestedItems and GameGUI.HandOverRequest, then call this again.
+local function ContributeStep(row)
+    if GameGUI.GetWorkshopQuestion() == "contribute" then
+        return GameGUI.AnswerYesNo(true)
+    end
+    return GameGUI.ContributeProjectMaterial(row)
+end]],
+    },
+    {
+        id = "GardenBed",
+        title = "Tend a garden bed",
+        summary = "A step function that opens a bed's menu, tends its plant and leaves the menu.",
+        uses = { "Entities.Get", "Target.Interact", "GameGUI.IsWindowVisible", "GameGUI.AdvanceTalk", "GameGUI.GetGardenBedMenu", "GameGUI.SelectMenuOption" },
+        example = [[
+-- Stand within reach and call it every update with an entry of World.GetGardenBeds().
+-- The bed says how it does first; one on another estate opens no menu after that.
+local function TendStep(bed)
+    local menu = GameGUI.GetGardenBedMenu()
+    if menu then
+        return GameGUI.SelectMenuOption(menu.Tend or menu.Exit)
+    elseif GameGUI.IsWindowVisible("Talk") then
+        return GameGUI.AdvanceTalk()
+    end
+    local object = Entities.Get(bed.EntityId)
+    return object and Target.Interact(object)
+end]],
+    },
+    {
+        id = "PlantSeed",
+        title = "Plant a seed in a garden bed",
+        summary = "A step function that opens an empty bed, chooses soil and seed and confirms.",
+        uses = { "World.GetPlanting", "GameGUI.OpenPlantingItems", "GameGUI.SelectPlantingItem", "GameGUI.ConfirmPlanting",
+            "GameGUI.GetWorkshopQuestion", "GameGUI.AnswerYesNo", "GameGUI.GetGardenBedMenu", "GameGUI.SelectMenuOption", "GameGUI.AdvanceTalk", "Target.Interact" },
+        example = [[
+-- Stand within reach and call it about once a second with an entry of
+-- World.GetGardenBeds(), a soil and a seed item ID of your bags. It uses both up.
+local function PlantStep(bed, soilId, seedId)
+    if GameGUI.GetWorkshopQuestion() == "plant" then
+        return GameGUI.AnswerYesNo(true)
+    end
+    local planting = World.GetPlanting()
+    if planting then
+        if planting.Soil and planting.Seed then
+            return GameGUI.ConfirmPlanting()
+        end
+        local kind, itemId = "soil", soilId
+        if planting.Soil then
+            kind, itemId = "seed", seedId
+        end
+        if #planting.Choices > 0 then
+            return GameGUI.SelectPlantingItem(itemId)
+        end
+        return GameGUI.OpenPlantingItems(kind)
+    end
+    local menu = GameGUI.GetGardenBedMenu()
+    if menu then
+        return GameGUI.SelectMenuOption(menu.Plant or menu.Exit)
+    elseif GameGUI.IsWindowVisible("Talk") then
+        return GameGUI.AdvanceTalk()
+    end
+    local object = Entities.Get(bed.EntityId)
+    return object and Target.Interact(object)
+end]],
+    },
+    {
+        id = "FertilizeBed",
+        title = "Fertilize a garden bed",
+        summary = "A step function that opens a planted bed, chooses Fertilize and uses a stack of the bags on it.",
+        uses = { "GameGUI.GetGardenBedMenu", "GameGUI.SelectMenuOption", "GameGUI.AdvanceTalk", "Target.Interact",
+            "GameGUI.GetItemMenu", "GameGUI.ChooseItemMenuEntry", "GameGUI.OpenItemMenu", "GameGUI.CloseItemMenu", "GameData.GetCachedRow" },
+        example = [[
+local FERTILIZE_ADDON = 6423 -- Addon row of the item menu's "Fertilize"
+local picking = false
+
+-- Stand within reach and call it about once a second with an entry of
+-- World.GetGardenBeds() and the slot of a fertilizer (such as Fish Meal, 7767)
+-- in your bags, until it returns "Done" (one used up), "Refused" (the crop was
+-- fertilized a short while ago) or "NothingPlanted".
+local function FertilizeStep(bed, containerType, slot)
+    if GameGUI.GetItemMenu() then
+        picking = false
+        if GameGUI.ChooseItemMenuEntry(GameData.GetCachedRow("Addon", FERTILIZE_ADDON).Text) then
+            return "Done"
+        end
+        -- The game was not waiting for a fertilizer: it had refused the bed.
+        GameGUI.CloseItemMenu()
+        return "Refused"
+    elseif picking then
+        return select(2, GameGUI.OpenItemMenu(containerType, slot))
+    end
+    local menu = GameGUI.GetGardenBedMenu()
+    if menu then
+        if not menu.Fertilize then
+            GameGUI.SelectMenuOption(menu.Exit)
+            return "NothingPlanted"
+        end
+        picking = GameGUI.SelectMenuOption(menu.Fertilize)
+        return "Picking"
+    elseif GameGUI.IsWindowVisible("Talk") then
+        return select(2, GameGUI.AdvanceTalk())
+    end
+    local object = Entities.Get(bed.EntityId)
+    return object and select(2, Target.Interact(object)) or "NotLoaded"
 end]],
     },
     {
@@ -736,6 +937,27 @@ end
 -- With the journal open (Agent.QuestJournal.Show), before Quest.InitiateLeve.
 local function SelectInJournal(leveId)
     return GameGUI.SelectJournalLeve(leveId)
+end]],
+    },
+    {
+        id = "MainMenuWindow",
+        title = "Open a window of the main menu",
+        summary = "A function that opens any main menu entry by its name when the character has unlocked it.",
+        uses = { "GameData.GetRow", "GameGUI.IsMainCommandUnlocked", "GameGUI.RunMainCommand" },
+        example = [[
+-- name: as the game's menu shows it in the client's language, such as "Journal".
+-- A window that is already open closes.
+local function OpenMenuEntry(name)
+    for id = 1, 120 do
+        local row = GameData.GetRow("MainCommand", id)
+        if row and row.Name == name then
+            if not GameGUI.IsMainCommandUnlocked(id) then
+                return false, "Locked"
+            end
+            return GameGUI.RunMainCommand(id)
+        end
+    end
+    return false, "NotFound"
 end]],
     },
 })

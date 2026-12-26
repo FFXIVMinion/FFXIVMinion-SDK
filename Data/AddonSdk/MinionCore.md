@@ -768,7 +768,7 @@ call) or `invalid_reply`; `invoked` tells whether the engine ran. A reply has
 | `plans` | `get` | `id`, `page?` | `name`, `source`, `note`, `chosen`, `runWhile`, `loop`, `repeatUntil`, `globalOverwatchOff`, a built-in plan's `settings`, `switches`, 8 `parts` a page, up to 8 `problems`. |
 | `plans` | `steps` | `id`, `part`, `page?` | 16 steps a page (`id`, `action`, `text`, `only`, `done`, `result`, `why`) and `satisfies`. |
 | `plans` | `status` | none | The running plan or the last run: `plan`, `status`, `reason`, `task`, `step`, `waitsForPlayer`, `minutes`, up to 16 `tasks`, 8 `counters`, 8 `notes`. |
-| `plans` | `select`, `start`, `stop` | `id`; `id?`; none | Chooses the plan; start also starts MinionCore (`premium` or `off` with `feature` and `why`). |
+| `plans` | `select`, `start`, `stop` | `id`; `id?`; none | Chooses the plan; start also starts MinionCore (`unknown_plan` for a plan that is not valid or not listed: nothing is chosen or started; `premium` or `off` with `feature` and `why`). |
 | `plans` | `setSetting` | `id`, `setting`, `value?` | A built-in plan's setting for this character; no value: its default (`plan_running` while the Plan mode runs). |
 | `plans` | `setSwitch`, `resume`, `test`, `open` | `id`, `switch`, `value`; none; `id`, `part`, `step?`; `id?` | A plan's switch; the Ask me step goes on (`not_waiting`); a test of one part or step; the Task Studio on the plan. |
 | `taskCatalog` | `search` | `text?`, `kind?`, `page?` | 12 tasks a page: `id`, `title`, `kind`, `level`, `quest`, `origin`; `matches`, `loading`. |

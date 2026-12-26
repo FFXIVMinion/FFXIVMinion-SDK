@@ -199,6 +199,40 @@ for _, agentName in ipairs(names) do
             },
             liveKey = "Agent.Map.GetWorldAt",
         }
+        local mapReturns = { row("submitted", "boolean", "The game took it."),
+            row("status", "string", "Submitted, Rejected, Unavailable or NativeFault.") }
+        local placeParameters = { row("territoryId", "integer", "TerritoryType row ID."), row("x", "number", "World X."),
+            row("z", "number", "World Z."), row("mapId", "integer?", "Map row ID; default the territory's own map.") }
+        children[#children + 1] = {
+            id = "Agent.Map.SetFlag", name = "SetFlag", kind = "function",
+            signature = "Agent.Map.SetFlag(territoryId: integer, x: number, z: number, mapId?: integer): boolean, string",
+            summary = "Set your map flag, replacing the old one. No window opens.",
+            parameters = placeParameters, returns = mapReturns,
+            failure = "Rejected when the territory has no such map. Raises for an invalid argument.",
+            action = "setflag.Map",
+        }
+        children[#children + 1] = {
+            id = "Agent.Map.ShowFlag", name = "ShowFlag", kind = "function",
+            signature = "Agent.Map.ShowFlag(territoryId: integer, x: number, z: number, mapId?: integer): boolean, string",
+            summary = "Set your map flag and open the map on it, as a click on a map link does.",
+            parameters = placeParameters, returns = mapReturns,
+            failure = "Rejected when the territory has no such map or the game refuses the link. Raises for an invalid argument.",
+            action = "showflag.Map",
+        }
+        children[#children + 1] = {
+            id = "Agent.Map.ClearFlag", name = "ClearFlag", kind = "function",
+            signature = "Agent.Map.ClearFlag(): boolean, string",
+            summary = "Remove your map flag.", returns = mapReturns,
+            action = "clearflag.Map",
+        }
+        children[#children + 1] = {
+            id = "Agent.Map.Open", name = "Open", kind = "function",
+            signature = "Agent.Map.Open(mapId: integer): boolean, string",
+            summary = "Open the map window on a map, or switch the open window to it.",
+            parameters = { row("mapId", "integer", "Map row ID.") }, returns = mapReturns,
+            failure = "Rejected for an unknown map. Raises for an invalid argument.",
+            action = "openmap.Map",
+        }
     end
     if agentName == "Lobby" then
         children[#children + 1] = {
@@ -357,7 +391,16 @@ end
 -- The inputs of each call by the method part of its action, and the calls that
 -- change game or addon state.
 local positionField = { key = "characterIndex", label = "position", type = "int", tooltip = "Position from 1" }
+local placeFields = {
+    { key = "mapTerritoryId", label = "territoryId", type = "int", tooltip = "TerritoryType row ID" },
+    { key = "mapX", label = "x", type = "float", tooltip = "World X" },
+    { key = "mapZ", label = "z", type = "float", tooltip = "World Z" },
+    { key = "mapId", label = "mapId", type = "int", tooltip = "Map row ID; 0 = the territory's own map" },
+}
 local methodInputs = {
+    setflag = placeFields,
+    showflag = placeFields,
+    openmap = { { key = "mapId", label = "mapId", type = "int", tooltip = "Map row ID" } },
     character = { positionField },
     world = { positionField },
     selectchar = { positionField },
@@ -371,6 +414,7 @@ local methodInputs = {
 local commandMethods = {
     show = true, hide = true, monitor = true, start = true, opendc = true, selectdc = true, selectchar = true,
     openworld = true, selectworld = true, closeworld = true, stage = true, submit = true,
+    setflag = true, showflag = true, clearflag = true, openmap = true,
 }
 for _, children in pairs(byName) do
     for _, member in ipairs(children) do
@@ -413,6 +457,10 @@ function AgentApiExplorer.Create(app, state)
     state.dataCenterId = 1
     state.itemRow = 1
     state.submitText = ""
+    state.mapTerritoryId = 0 -- the current zone until the player enters one
+    state.mapX = 0
+    state.mapZ = 0
+    state.mapId = 0
     state.monitorEnabled = true
     state.agentNote = ""
     state.nextRefreshAt = 0
@@ -446,6 +494,11 @@ function AgentApiExplorer.Apply(app, state, pending)
     end
     if pending.submitText ~= nil then
         state.submitText = pending.submitText
+    end
+    for _, key in ipairs({ "mapTerritoryId", "mapX", "mapZ", "mapId" }) do
+        if pending[key] ~= nil then
+            state[key] = pending[key]
+        end
     end
 end
 
@@ -498,6 +551,9 @@ function AgentApiExplorer.Refresh(app, state)
             end
         end
         if name == "Map" then
+            if state.mapTerritoryId == 0 then
+                state.mapTerritoryId = section.GetCurrentTerritoryId() or 0
+            end
             local mouseX, mouseY = GUI.GetMousePos()
             local ok, territoryId, mapId, x, z = app:CheckedCall("Agent", "Agent.Map.GetWorldAt", section.GetWorldAt,
                 math.floor(mouseX or 0), math.floor(mouseY or 0))
@@ -583,7 +639,8 @@ local methodNames = {
     selectchar = "SelectCharacter", openworld = "OpenWorldSelect", selectworld = "SelectWorld", closeworld = "CloseWorldSelect",
     world = "GetWorld", item = "GetItem", items = "IterateItems", show = "Show", hide = "Hide", request = "GetRequestItem",
     stage = "StageRequestedItems", contents = "GetContents", members = "GetMembers", party = "GetParty",
-    words = "GetWords", submit = "Submit",
+    words = "GetWords", submit = "Submit", setflag = "SetFlag", showflag = "ShowFlag", clearflag = "ClearFlag",
+    openmap = "Open",
 }
 
 -- Runs one method of the selected agent and returns its result.
@@ -625,6 +682,16 @@ local function runMethod(app, state, method, section, action)
         end
         return app:ReturnsResult("Agent", action, a, b, c)
     end
+    if method == "setflag" or method == "showflag" or method == "openmap" then
+        local ok, submitted, status
+        if method == "openmap" then
+            ok, submitted, status = call(state.mapId)
+        else
+            local mapId = state.mapId > 0 and state.mapId or nil
+            ok, submitted, status = call(state.mapTerritoryId, state.mapX, state.mapZ, mapId)
+        end
+        return ok and app:ReturnsResult("Agent", action, submitted, status) or App.FormatResult(submitted)
+    end
     if method == "stage" then
         local ok, staged, status, rowItem = call()
         if not ok then return App.FormatResult(staged) end
@@ -647,7 +714,7 @@ local function runMethod(app, state, method, section, action)
         end)
         return ok and result or App.FormatResult(result)
     end
-    -- Show, Hide and the Lobby window buttons take no argument. Show and Hide
+    -- Show, Hide, ClearFlag and the Lobby window buttons take no argument. Show and Hide
     -- document both values as one return, so they get a row each here.
     local ok, submitted, status = call()
     if not ok then return App.FormatResult(submitted) end

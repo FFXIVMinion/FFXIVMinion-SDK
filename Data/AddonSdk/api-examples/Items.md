@@ -132,7 +132,7 @@ end
 ## Shown in recipes
 
 - `Items.GetItemRow(itemId)`: Returns one cached Item row. See recipe "Describe an item".
-- `Items.GetItemName(itemId)`: Returns the localized item name; a key item ID (2000000 and up) reads its EventItem row. See recipe "List the bags with names and free slots" in `Inventory.md`.
+- `Items.GetItemName(itemId)`: Returns the localized item name; a key item ID (2000000 and up) reads its EventItem row. See recipe "List what the armoire holds" in `Glamour.md`.
 - `Items.GetItemDescription(itemId)`: Returns the localized item description. See recipe "Describe an item".
 - `Items.GetItemIconId(itemId)`: Returns the item icon ID; a key item ID (2000000 and up) reads its EventItem row. See recipe "Describe an item".
 - `Items.GetItemLevel(itemId)`: Returns the item level. See recipe "Describe an item".

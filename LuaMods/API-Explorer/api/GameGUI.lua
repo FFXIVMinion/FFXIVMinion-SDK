@@ -188,31 +188,41 @@ add("windows", "GameGUI.GetRetainerSell", "GetRetainerSell",
     "The listing in the open price window (RetainerSell). API-Lib.", indexInput,
     { row("sell", "{ MarketSlot, Name, Price, Quantity }?", "Price is the shown asking price per item. Nil while the window is not open.") },
     "getRetainerSell")
--- Free Company workshop readers; their window values are unverified on the current patch.
-local workshopReaders = {
-    { "GetWorkshopMenu", "Api.GameGUI.WorkshopMenu?", "The workshop menu on screen, by its sheet texts: management, vessels (with each submarine's rank, status and time left), vessel, chambers or creditShop.",
-        "{ Kind, Window, Position, Vessels, Exit, Deploy, Repair, Workshop }?", "Nil for any other menu or none." },
+-- Window readers whose result is shown field by field.
+local windowReaders = {
+    { "GetWorkshopMenu", "Api.GameGUI.WorkshopMenu?", "The workshop menu on screen, by its sheet texts: management, vessels (with each submarine's rank, status and time left), vessel, underway, chambers, creditShop or project.",
+        "{ Kind, Window, Position, Vessels, Exit, Deploy, Repair, Workshop, Contribute, Advance, Collect }?", "Nil for any other menu or none." },
     { "GetWorkshopQuestion", "string?", "Which workshop question the SelectYesno asks, by its sheet text.",
-        "string?", "enterEstate, repair or buyCredit; nil otherwise." },
+        "string?", "enterEstate, repair, buyCredit or contribute; nil otherwise." },
     { "GetWorkshopMaps", "Api.GameGUI.WorkshopMaps?", "The submarine map selection: the vessel's rank and the maps.",
         "{ Rank, Maps }?", "Each map: MapId, Name, Rank. Nil while it is not open." },
     { "GetWorkshopPlanner", "Api.GameGUI.WorkshopPlanner?", "The voyage planner (AirShipExploration): selection totals and its sector rows.",
         "{ Fuel, FuelAvailable, Distance, Range, Exp, ReturnText, DurationText, Sectors }?", "Each sector: Row, Name, Letter, Rank, Exp, Status, Selectable, Explored. Nil while it is not open." },
-    { "GetWorkshopVoyagePreview", "Api.GameGUI.WorkshopPreview?", "The voyage preview (AirShipExplorationDetail) before deploying.",
+    { "GetWorkshopVoyagePreview", "Api.GameGUI.WorkshopPreview?", "The voyage preview (AirShipExplorationDetail) before deploying. Not checked in the game yet.",
         "{ Fuel, FuelAvailable, Distance, Range, Exp, ReturnText, DurationText, Sectors }?", "Each sector: Name, Rank, Exp. Nil while it is not open." },
-    { "GetWorkshopVoyageResult", "Api.GameGUI.WorkshopResult?", "A returned voyage's report (AirShipExplorationResult).",
-        "{ Exp, BonusExp, Rewards }?", "Each reward: ItemId, Quantity. Nil while it is not open." },
+    { "GetWorkshopVoyageResult", "Api.GameGUI.WorkshopResult?", "A returned voyage's report (AirShipExplorationResult). Not checked in the game yet.",
+        "{ Rating, Exp, BonusExp, Rewards }?", "Each reward: ItemId, Quantity. Nil while it is not open." },
     { "GetWorkshopParts", "Api.GameGUI.WorkshopParts?", "A submarine's parts window (CompanyCraftSupply).",
         "{ Rank, Name, Repairing, Parts }?", "Four parts: Part, ItemId, Condition (percent), Container, Slot. Nil while it is not open." },
     { "GetCompanyCreditShop", "Api.GameGUI.CompanyCreditShop?", "The company credit shop (FreeCompanyCreditShop): credits and its first row.",
-        "{ Credits, Rows, ItemId, Owned, MaxQuantity, Cost }?", "Nil while it is not open." },
+        "{ Credits, CanBuy, Reason, Rows, ItemId, Owned, MaxQuantity, Cost }?", "CanBuy is false with the game's Reason when your company rank may not spend credits. Nil while it is not open." },
+    { "GetCompanyProject", "Api.GameGUI.CompanyProject?", "The fabrication station's project window (SubmarinePartsMenu): the product, its phase and the phase's materials.",
+        "{ ItemId, Name, Part, Phase, Phases, Quality, Materials }?", "Each material: Row, ItemId, Quantity, Owned, Delivered, Needed, Level. Nil while it is not open." },
+    { "GetGardenBedMenu", "Api.GameGUI.GardenBedMenu?", "The menu of a housing garden bed, by its sheet texts: positions for GameGUI.SelectMenuOption.",
+        "{ Window, Plant, Fertilize, Tend, Harvest, Remove, Exit }?", "A choice the bed does not offer now is nil. Nil for any other menu or none." },
+    { "GetEntrustDuplicates", "Api.GameGUI.EntrustItem[]?", "The items the open Entrust Duplicates list offers (RetainerItemTransferList), in row order.",
+        "{ ItemId, IsHq }[]?", "Nil while the list is closed." },
+    { "GetEntrustProgress", "number?", "How far the confirmed items have moved to the retainer (RetainerItemTransferProgress).",
+        "number?", "0 to 1; nil while the window is closed." },
+    { "GetAetherialWheels", "Api.GameGUI.AetherialWheel[]?", "The slots of the open aetherial wheel stand (AetherialWheel). Not checked in the game yet.",
+        "{ Slot, ItemId, Grade, Percent, Name, TimeText }[]?", "ItemId 0 is an empty slot, 100 percent a primed wheel. Nil while it is not open." },
 }
-local workshopReaderActions = {}
-for _, spec in ipairs(workshopReaders) do
-    workshopReaderActions[spec[1]] = true
+local windowReaderActions = {}
+for _, spec in ipairs(windowReaders) do
+    windowReaderActions[spec[1]] = true
     add("windows", "GameGUI." .. spec[1], spec[1],
         "GameGUI." .. spec[1] .. "(index?: integer): " .. spec[2],
-        spec[3] .. " Unverified on the current patch. API-Lib.", indexInput,
+        spec[3] .. " API-Lib.", indexInput,
         { row("result", spec[4], spec[5]) }, spec[1])
 end
 add("windows", "GameGUI.GetMenuOptions", "GetMenuOptions",
@@ -243,6 +253,22 @@ add("windows", "GameGUI.AdvanceTalk", "AdvanceTalk",
     "GameGUI.AdvanceTalk(index?: integer): boolean, string", "Advance the visible Talk window through its callback. API-Lib.", nil,
     { row("submitted", "boolean", "Values sent."), row("status", "string", "Submitted, Unavailable or NativeFault.") },
     "advanceTalk").sideEffect = "Shows the next line of the talk."
+add("itemMenu", "GameGUI.OpenItemMenu", "OpenItemMenu",
+    "GameGUI.OpenItemMenu(containerType: integer, slot: integer): boolean, string",
+    "Open the game's menu of a stack, as a right click does; its window may be closed.",
+    { row("containerType", "integer", "InventoryType value."), row("slot", "integer", "Native slot, from 0.") },
+    { row("submitted", "boolean", "The menu opened."),
+        row("status", "string", "Submitted, Stale (no item in the slot), Rejected (the item has no menu), Unavailable or NativeFault.") },
+    "openItemMenu").sideEffect = "Opens the item menu at the mouse cursor."
+add("itemMenu", "GameGUI.GetItemMenu", "GetItemMenu",
+    "GameGUI.GetItemMenu(): Api.GameGUI.ItemMenu?",
+    "The open item menu: its stack and its entries in order. API-Lib.", nil,
+    { row("menu", "Api.GameGUI.ItemMenu?", "ContainerType, Slot and Entries { Text, IsEnabled }; nil while none is open.") }, "getItemMenu")
+add("itemMenu", "GameGUI.GetItemMenuTarget", "GetItemMenuTarget",
+    "GameGUI.GetItemMenuTarget(): integer?, integer?",
+    "The stack the open item menu belongs to.", nil,
+    { row("containerType", "integer?", "InventoryType value; nil while no item menu is open."), row("slot", "integer?", "Native slot.") },
+    "getItemMenuTarget")
 add("itemMenu", "GameGUI.AddItemMenuEntry", "AddItemMenuEntry",
     "GameGUI.AddItemMenuEntry(text: string, callback?: fun(stack: Api.InventorySlot), filter?: Api.GameGUI.ItemMenuFilter): integer?",
     "Add an entry to the item context menu (right-click on a stack); choosing it calls the callback with the stack and fires Event.GameGUI.ItemMenuSelected.",
@@ -344,6 +370,15 @@ add("commands", "GameGUI.ExecuteCommand", "ExecuteCommand",
     "GameGUI.ExecuteCommand(command: integer, param1?: integer, param2?: integer, param3?: integer, param4?: integer): boolean, string",
     "Send the selected command.", commandParams, commandResult, "executeCommand").failure =
     "Raises for invalid arguments."
+local mainCommandParams = { row("mainCommandId", "integer", "MainCommand row ID, whose Name is the menu entry.") }
+add("commands", "GameGUI.RunMainCommand", "RunMainCommand",
+    "GameGUI.RunMainCommand(mainCommandId: integer): boolean, string",
+    "Run a command of the main menu, such as opening a window.", mainCommandParams,
+    { row("submitted", "boolean", "The game took it."), row("status", "string", "Submitted, Rejected (locked or refused now), Unavailable or NativeFault.") },
+    "runMainCommand")
+add("commands", "GameGUI.IsMainCommandUnlocked", "IsMainCommandUnlocked",
+    "GameGUI.IsMainCommandUnlocked(mainCommandId: integer): boolean?", "The main menu command is available.", mainCommandParams,
+    { row("unlocked", "boolean?", "Nil without a character.") }, "isMainCommandUnlocked")
 local locationParams = { commandParams[1],
     row("x", "number", "World X."), row("y", "number", "World Y."),
     row("z", "number", "World Z."),
@@ -366,10 +401,12 @@ local commandIds = {
     ["GameWindow.FireCallback"] = true, ["GameWindow.ReceiveEvent"] = true,
     ["GameGUI.ClickWindowText"] = true, ["GameGUI.ChooseMenuOption"] = true,
     ["GameGUI.AnswerYesNo"] = true, ["GameGUI.AdvanceTalk"] = true,
+    ["GameGUI.OpenItemMenu"] = true,
     ["GameGUI.AddItemMenuEntry"] = true, ["GameGUI.RemoveItemMenuEntry"] = true,
     ["GameGUI.AddItemTooltipLine"] = true, ["GameGUI.RemoveItemTooltipLine"] = true,
     ["GameGUI.Monitor.SetCallbacks"] = true, ["GameGUI.Monitor.ClearCallbackHistory"] = true,
     ["GameGUI.ExecuteCommand"] = true, ["GameGUI.ExecuteLocationCommand"] = true,
+    ["GameGUI.RunMainCommand"] = true,
     ["GameGUI.Monitor.SetCommands"] = true,
 }
 for _, member in ipairs(group.members) do
@@ -1243,6 +1280,18 @@ local windowReaders = {
         end
         return result
     end,
+    getItemMenu = function(app)
+        local menu = GameGUI.GetItemMenu()
+        if not menu then
+            return app:ReturnsResult("GameGUI", "getItemMenu", nil)
+        end
+        local result = App.TableResult({ "position", "text", "enabled" })
+        result.note = "container = " .. menu.ContainerType .. ", slot = " .. menu.Slot
+        for position, entry in ipairs(menu.Entries) do
+            App.AddRow(result, position, entry.Text, entry.IsEnabled)
+        end
+        return result
+    end,
     itemMenuLimits = function(app)
         local limits = GameGUI.ItemMenuLimits
         return app:ReturnsResult("GameGUI", "itemMenuLimits", limits.Entries, limits.EntriesPerAddon,
@@ -1411,7 +1460,7 @@ function GameGuiApiExplorer.Execute(app, state, action)
         end
     elseif windowReaders[action] then
         list(group.actionMemberIds[action], windowReaders[action])
-    elseif workshopReaderActions[action] then
+    elseif windowReaderActions[action] then
         list("GameGUI." .. action, function()
             local value = GameGUI[action]()
             if value == nil then
@@ -1425,6 +1474,10 @@ function GameGuiApiExplorer.Execute(app, state, action)
         returns("GameGUI.NormalizeText", GameGUI.NormalizeText, state.helperText)
     elseif action == "chooseMenuOption" then
         returns("GameGUI.ChooseMenuOption", GameGUI.ChooseMenuOption, state.helperText)
+    elseif action == "openItemMenu" then
+        returns("GameGUI.OpenItemMenu", GameGUI.OpenItemMenu, state.param1, state.param2)
+    elseif action == "getItemMenuTarget" then
+        returns("GameGUI.GetItemMenuTarget", GameGUI.GetItemMenuTarget)
     elseif action == "getPointCount" then
         returns("GameGUI.GetPointCount", GameGUI.GetPointCount)
     elseif action == "getNumberRange" then
@@ -1453,6 +1506,10 @@ function GameGuiApiExplorer.Execute(app, state, action)
             returns("GameGUI.ExecuteLocationCommand", GameGUI.ExecuteLocationCommand, state.commandId,
                 state.x, state.y, state.z, state.param1, state.param2, state.param3, state.param4)
         end
+    elseif action == "runMainCommand" then
+        returns("GameGUI.RunMainCommand", GameGUI.RunMainCommand, state.param1)
+    elseif action == "isMainCommandUnlocked" then
+        returns("GameGUI.IsMainCommandUnlocked", GameGUI.IsMainCommandUnlocked, state.param1)
     elseif action == "setCommandMonitor" then
         local ok, failure = app:CheckedCall("GameGUI", "GameGUI.Monitor.SetCommands",
             GameGUI.Monitor.SetCommands, state.commandMonitorEnabled)
@@ -1704,6 +1761,7 @@ group.subjectNote = "subjectText"
 local function textInput(label)
     return { { key = "helperText", label = label, type = "text" } }
 end
+local mainCommandInputs = { { key = "param1", label = "mainCommandId", type = "int", tooltip = "MainCommand row ID" } }
 local commandInputs = {}
 local locationInputs = {
     { key = "x", label = "x", type = "float" },
@@ -1716,6 +1774,8 @@ for index = 1, 4 do
     locationInputs[#locationInputs + 1] = input
 end
 group.inputs = {
+    runMainCommand = mainCommandInputs,
+    isMainCommandUnlocked = mainCommandInputs,
     getValue = { { key = "valueIndex", label = "index", type = "int", tooltip = "Value position, from 1" } },
     fireCallback = {
         { key = "callbackValuesText", label = "values", type = "text", hint = "{{3, 17}, {5, 5}}", tooltip = VALUES_TOOLTIP },
@@ -1729,6 +1789,10 @@ group.inputs = {
     findWindowText = textInput("text"),
     clickWindowText = textInput("text"),
     chooseMenuOption = textInput("texts"),
+    openItemMenu = {
+        { key = "param1", label = "containerType", type = "int", tooltip = "InventoryType value; 0 to 3 are the bags" },
+        { key = "param2", label = "slot", type = "int", tooltip = "Native slot, from 0" },
+    },
     answerYesNo = { { key = "answerYes", label = "yes", type = "bool" } },
     executeCommand = commandInputs,
     executeLocation = locationInputs,

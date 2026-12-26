@@ -4,13 +4,76 @@ Continues `GameGUI.md`, which has the orientation and recipes.
 
 ## Shown in recipes (continued)
 
-- `GameGUI.GetWorkshopQuestion(index)`: Which workshop question the visible SelectYesno asks, by its sheet text: "enterEstate" (Warp 131148), "repair" (Addon 6587) or "buyCredit" (Addon 3473). See recipe "Read the prompts on screen".
+- `GameGUI.ChooseMenuOption(texts, index)`: Chooses a SelectString, SelectIconString or CutSceneSelectString option by its text: the first of several candidate texts (one per client language) that the menu shows, exact (ignoring case and punctuation) before contained. See recipe "Answer menus, talk and prompts".
+- `GameGUI.GetMenuOptions(index)`: The visible menu and its option texts, read from the window's values. See recipe "Read the prompts on screen".
+- `GameGUI.AnswerYesNo(yes, index)`: Answers the visible SelectYesno prompt through its callback. See recipe "Visit another world" in `Travel.md`.
+- `GameGUI.SubmitInputString(text, index)`: Enters a text in the visible InputString window, such as the chocobo's name in My Little Chocobo, and presses OK. See recipe "Answer menus, talk and prompts".
+- `GameGUI.IsSkipCutscenePrompt(index)`: True while the "Skip cutscene?" prompt is shown: the SelectString menu the game opens when Escape is pressed during a cutscene, or the "Skip?" SelectYesno some scenes ask instead. See recipe "Read the prompts on screen".
+- `GameGUI.AnswerSkipCutscene(yes, index)`: Answers the visible "Skip cutscene?" prompt or "Skip?" question through its callback; Yes ends the cutscene. See recipe "Answer menus, talk and prompts".
+- `GameGUI.ChooseSystemMenuCommand(mainCommandId, index)`: Chooses an entry of the open System menu (Escape menu in the game) by its MainCommand row, in any client language. See recipe "Use the System menu and the ward list".
+- `GameGUI.LogOut()`: Logs out to the title screen the way the player does: opens the System menu, chooses Log Out and answers Yes to the game's question. See recipe "Use the System menu and the ward list".
+- `GameGUI.ConfirmDialogue(index)`: Presses OK in the visible Dialogue window, which shows game errors. See recipe "Answer menus, talk and prompts".
+- `GameGUI.GetDialogueError(index)`: The error the visible Dialogue window shows, independent of the client language. See recipe "Read the prompts on screen".
+- `GameGUI.ConfirmOk(index)`: Presses OK in the visible SelectOk notice, a window with only an OK button. See recipe "Answer menus, talk and prompts".
+- `GameGUI.GetNumberRange(index)`: The allowed range of the visible InputNumeric window. See recipe "Read the prompts on screen".
+- `GameGUI.EnterNumber(amount, index)`: Enters an amount in the visible InputNumeric window and presses OK. See recipe "Answer menus, talk and prompts".
+- `GameGUI.CancelNumber(index)`: Presses Cancel in the visible InputNumeric window. See recipe "Answer menus, talk and prompts".
+- `GameGUI.AcceptQuest(questId, index)`: Accepts the quest the JournalAccept window offers. See recipe "Accept, hand in and complete quests".
+- `GameGUI.DeclineQuest(index)`: Presses Decline in the JournalAccept window; the quest stays unaccepted. See recipe "Accept, hand in and complete quests".
+- `GameGUI.CompleteQuest(rewardItemId, index)`: Completes the quest the JournalResult window shows. See recipe "Accept, hand in and complete quests".
+- `GameGUI.GetQuestRewardChoices(index)`: The optional reward items the visible JournalResult window offers, read from its values. See recipe "Accept, hand in and complete quests".
+- `GameGUI.HandOverRequest(index)`: Presses Hand Over in the Request window, after the items are on its rows (Agent.NpcTrade.StageRequestedItems). See recipe "Accept, hand in and complete quests".
+- `GameGUI.CancelRequest(index)`: Presses Cancel in the Request window (its close callback), leaving the items in the bags. See recipe "Accept, hand in and complete quests".
+- `GameGUI.CloseShop(index)`: Closes a vendor's Shop window (its close callback). See recipe "Close windows by name".
+- `GameGUI.TravelToWard(index)`: Travels to the ward shown in a residential district's ward list (HousingSelectBlock); the game then asks to confirm. See recipe "Use the System menu and the ward list".
+- `GameGUI.SelectWard(ward, index)`: Shows a ward in a residential district's ward list; World.GetSelectedWard reads it. See recipe "Look for free plots in every ward" in `World.md`.
+- `GameGUI.CloseWardList(index)`: Closes a residential district's ward list. See recipe "Look for free plots in every ward" in `World.md`.
+- `GameGUI.CloseHowToNotice(index)`: Closes the HowToNotice tutorial window, such as "Quest Battles" before a solo quest battle. See recipe "Close windows by name".
+- `GameGUI.CloseContentsTutorial(index)`: Closes the ContentsTutorial window that a newly unlocked content opens (Duty Overview, Hall of the Novice) the way the player does: turns its pages to the last one, then presses Close. See recipe "Close windows by name".
+- `GameGUI.CloseEventTutorial(index)`: Closes the EventTutorial window a quest opens inside its event, such as Guard in You Have Selected Regicide, the way the player does: clicks Next to the last page with Input.ClickAt, then presses Close. See recipe "Close windows by name".
+- `GameGUI.CloseCraftingLog(index)`: Closes the crafting log (the RecipeNote window's close callback). See recipe "Close windows by name".
+- `GameGUI.CloseMarketBoard(index)`: Closes the market board (the ItemSearch window's close callback). See recipe "Close windows by name".
+- `GameGUI.SelectRetainer(row, index)`: Summons a retainer from the summoning bell's list (the RetainerList window's callback) by its row; the retainer greets in a Talk window, then shows its menu. See recipe "Reprice a retainer's market listings".
+- `GameGUI.CloseRetainerList(index)`: Closes the summoning bell's retainer list (RetainerList, its close callback). See recipe "Reprice a retainer's market listings".
+- `GameGUI.CloseRetainerSellList(index)`: Closes a retainer's market list (RetainerSellList, its close callback); the retainer's menu returns. See recipe "Reprice a retainer's market listings".
+- `GameGUI.GetRetainerListings(index)`: Reads the rows of a retainer's open market list (RetainerSellList). See recipe "Reprice a retainer's market listings".
+- `GameGUI.OpenRetainerListingMenu(row, index)`: Opens the context menu of a row of a retainer's market list; its first entry is Adjust Price (GameGUI.ChooseAdjustPrice). See recipe "Reprice a retainer's market listings".
+- `GameGUI.ChooseAdjustPrice(index)`: Chooses Adjust Price, the first entry of a market listing's context menu (ContextMenu); the price window (RetainerSell) opens. See recipe "Reprice a retainer's market listings".
+- `GameGUI.GetRetainerSell(index)`: Reads the open price window (RetainerSell). See recipe "Reprice a retainer's market listings".
+- `GameGUI.CompareRetainerPrices(index)`: Presses Compare Prices in the price window: ItemSearchResult opens and the item's market listings arrive in Market.GetItemSearch. See recipe "Reprice a retainer's market listings".
+- `GameGUI.CloseItemSearchResult(index)`: Closes an item's market listings (ItemSearchResult, its close callback). See recipe "Close windows by name".
+- `GameGUI.SetRetainerSellPrice(price, index)`: Sets the asking price per item in the price window; nothing changes before GameGUI.ConfirmRetainerSell. See recipe "Reprice a retainer's market listings".
+- `GameGUI.ConfirmRetainerSell(index)`: Presses Confirm in the price window: the listing takes the shown price and the window closes. See recipe "Reprice a retainer's market listings".
+- `GameGUI.SetRetainerGil(amount, index)`: Sets the amount in a retainer's gil window (Bank, opened by the retainer menu's "Entrust or withdraw gil"). See recipe "Move gil and run ventures".
+- `GameGUI.SwitchRetainerGilMode(index)`: Switches a retainer's gil window between withdraw (as it opens) and entrust; the amount becomes 0. See recipe "Move gil and run ventures".
+- `GameGUI.ConfirmRetainerGil(index)`: Presses Proceed in a retainer's gil window: the amount moves and the window closes. See recipe "Move gil and run ventures".
+- `GameGUI.CloseSaddlebags(index)`: Closes the saddlebag window (InventoryBuddy, its close callback). See recipe "Close windows by name".
+- `GameGUI.IsRetainerInventoryOpen(index)`: Whether a retainer's inventory window is open, which its menu's "Entrust or withdraw items" opens: InventoryRetainer, or InventoryRetainerLarge when the character's Retainer Inventory Interface setting is Expanded (System.Config ItemInventryRetainerWindowSizeType 1). See recipe "Move gil and run ventures".
+- `GameGUI.CloseRetainerInventory(index)`: Closes a retainer's inventory window in either layout (see GameGUI.IsRetainerInventoryOpen, its close callback); the menu returns. See recipe "Move gil and run ventures".
+- `GameGUI.OpenEntrustDuplicates(index)`: Presses Entrust Duplicates in a retainer's inventory window. See recipe "Entrust duplicates to a retainer".
+- `GameGUI.GetEntrustDuplicates(index)`: The items the open Entrust Duplicates list offers, in the order of its rows. See recipe "Entrust duplicates to a retainer".
+- `GameGUI.ToggleEntrustItem(row, index)`: Ticks or unticks an item of the Entrust Duplicates list; unticked items stay in the bags. See recipe "Entrust duplicates to a retainer".
+- `GameGUI.ConfirmEntrustDuplicates(index)`: Presses Confirm in the Entrust Duplicates list: the ticked items move to the retainer one after the other. See recipe "Entrust duplicates to a retainer".
+- `GameGUI.CloseEntrustDuplicates(index)`: Cancels the Entrust Duplicates list; nothing moves. See recipe "Entrust duplicates to a retainer".
+- `GameGUI.GetEntrustProgress(index)`: How far the items of GameGUI.ConfirmEntrustDuplicates have moved. See recipe "Entrust duplicates to a retainer".
+- `GameGUI.CloseEntrustProgress(index)`: Closes the entrusting window (RetainerItemTransferProgress), which stays open after the items have moved. See recipe "Entrust duplicates to a retainer".
+- `GameGUI.AssignVenture(index)`: Presses Assign in the venture window (RetainerTaskAsk), which a venture kind of the retainer menu's "Assign venture." or GameGUI.ReassignVenture opens: the retainer leaves on the venture and its venture tokens are spent. See recipe "Move gil and run ventures".
+- `GameGUI.DeclineVenture(index)`: Presses Return in the venture window (RetainerTaskAsk): the window closes and nothing is assigned. See recipe "Move gil and run ventures".
+- `GameGUI.CollectVenture(index)`: Presses Confirm in a finished venture's report (RetainerTaskResult, opened by the retainer menu's "View venture report. See recipe "Move gil and run ventures".
+- `GameGUI.ReassignVenture(index)`: Presses Reassign in a finished venture's report (RetainerTaskResult): the rewards go to the bags and the venture window (RetainerTaskAsk) offers the same venture again; confirm it with GameGUI.AssignVenture. See recipe "Move gil and run ventures".
+- `GameGUI.GetWorkshopMenu(index)`: Recognizes the Free Company workshop menu on screen by its sheet texts: the voyage panel's management menu (CustomTalk 721343/721154), the submarine list and a submarine's menu (HouFixCompanySubmarine rows; "underway" while it is on a voyage, where the menu offers its recall), the additional chambers' menu (CmnDefHousingPersonalRoomEntrance rows 9 and 11), the mammet's Company Credit Exchange (FccShop 2752515) and the fabrication station's project (CmnDefCompanyManufactory rows). See recipe "Read and supply the workshop project".
+- `GameGUI.GetWorkshopQuestion(index)`: Which workshop question the visible SelectYesno asks, by its sheet text: "enterEstate" (Warp 131148), "repair" (Addon 6587), "buyCredit" (Addon 3473), "contribute" (hand a material over to the company project, Addon 6652) or "plant" (plant the chosen seed, Addon 6413). See recipe "Plant a seed in a garden bed".
 - `GameGUI.GetWorkshopMaps(index)`: Reads the submarine map selection (SubmarineExplorationMapSelect). See recipe "Send a submarine and collect its report".
 - `GameGUI.GetWorkshopPlanner(index)`: Reads the submarine voyage planner (AirShipExploration). See recipe "Send a submarine and collect its report".
 - `GameGUI.GetWorkshopVoyagePreview(index)`: Reads the voyage preview (AirShipExplorationDetail) before deploying. See recipe "Send a submarine and collect its report".
 - `GameGUI.GetWorkshopVoyageResult(index)`: Reads a returned voyage's report (AirShipExplorationResult). See recipe "Send a submarine and collect its report".
 - `GameGUI.GetWorkshopParts(index)`: Reads a vessel's parts window (CompanyCraftSupply). See recipe "Repair parts and spend company credits".
 - `GameGUI.GetCompanyCreditShop(index)`: Reads the company credit shop (FreeCompanyCreditShop): the credits and its first row. See recipe "Repair parts and spend company credits".
+- `GameGUI.GetCompanyProject(index)`: Reads the workshop project window (SubmarinePartsMenu) that Contribute opens at the fabrication station. See recipe "Read and supply the workshop project".
+- `GameGUI.GetGardenBedMenu(index)`: Recognizes the menu of a housing garden bed by its sheet texts, in every client language. See recipe "Fertilize a garden bed".
+- `GameGUI.OpenPlantingItems(kind, index)`: Opens the menu of the soils or seeds in the bags in the planting window (HousingGardening), which a garden bed's Plant option opens. See recipe "Plant a seed in a garden bed".
+- `GameGUI.SelectPlantingItem(itemId)`: Chooses an item of the open soil or seed menu and closes the menu. See recipe "Plant a seed in a garden bed".
+- `GameGUI.ConfirmPlanting(index)`: Presses Confirm in the planting window once soil and seed are chosen; the game asks to confirm (GameGUI.GetWorkshopQuestion "plant"). See recipe "Plant a seed in a garden bed".
 - `GameGUI.SelectWorkshopMap(mapId, index)`: Chooses a map in the submarine map selection; its planner opens. See recipe "Send a submarine and collect its report".
 - `GameGUI.SelectWorkshopSectors(rows)`: Selects the planner's sectors in voyage order: the game's click on the last row with the earlier ones selected (an event to the SubmersibleExploration agent). See recipe "Send a submarine and collect its report".
 - `GameGUI.PreviewWorkshopVoyage(rows)`: Opens the preview (AirShipExplorationDetail) of the selected sectors. See recipe "Send a submarine and collect its report".
@@ -20,6 +83,12 @@ Continues `GameGUI.md`, which has the orientation and recipes.
 - `GameGUI.CloseWorkshopParts(index)`: Closes a vessel's parts window (CompanyCraftSupply). See recipe "Repair parts and spend company credits".
 - `GameGUI.BuyCompanyCreditItem(row, quantity)`: Buys items of a company credit shop row (an event to the FreeCompanyCreditShop agent); the game asks to confirm ("buyCredit"). See recipe "Repair parts and spend company credits".
 - `GameGUI.CloseCompanyCreditShop(index)`: Closes the company credit shop (FreeCompanyCreditShop). See recipe "Repair parts and spend company credits".
+- `GameGUI.ContributeProjectMaterial(row, index)`: Hands a material of the workshop project over: the game's item request window opens (GameGUI.HandOverRequest), then the game asks to confirm ("contribute"). See recipe "Read and supply the workshop project".
+- `GameGUI.CloseCompanyProject(index)`: Closes the workshop project window (SubmarinePartsMenu). See recipe "Read and supply the workshop project".
+- `GameGUI.SelectFreeCompanyChestCompartment(compartment, index)`: Selects an item compartment of the Free Company chest (FreeCompanyChest); its content loads within 3 s (Inventory.GetFreeCompanyChest, IsLoaded). See recipe "Use the Free Company chest" in `Inventory.md`.
+- `GameGUI.CloseFreeCompanyChest(index)`: Closes the Free Company chest (FreeCompanyChest). See recipe "Use the Free Company chest" in `Inventory.md`.
+- `GameGUI.CloseArmoire(index)`: Closes the armoire's window (Cabinet to store items, CabinetWithdraw to take them out). See recipe "Store gear in the armoire" in `Glamour.md`.
+- `GameGUI.CloseMail(index)`: Closes the mailbox (LetterList). See recipe "Take everything out of the mailbox" in `Social.md`.
 - `GameGUI.CloseQuickSynthesis(index)`: Closes the quick synthesis window (SynthesisSimple, its close callback). See recipe "Close windows by name".
 - `GameGUI.GetSupplyMissions(index)`: Reads the Grand Company supply list (GrandCompanySupplyList), which the Personnel Officer's first menu option opens. See recipe "Deliver supplies and exchange seals".
 - `GameGUI.SelectSupplyTab(tab, index)`: Shows a tab of the Grand Company supply list. See recipe "Deliver supplies and exchange seals".
@@ -54,6 +123,7 @@ Continues `GameGUI.md`, which has the orientation and recipes.
 - `GameGUI.CloseMiniCactpot(index)`: Closes the Mini Cactpot ticket. See recipe "Play the Mini and Jumbo Cactpot".
 - `GameGUI.BuyJumboCactpotTicket(number, index)`: Enters a Jumbo Cactpot ticket number in LotteryWeeklyInput, which the Jumbo Cactpot broker's Purchase opens. See recipe "Play the Mini and Jumbo Cactpot".
 - `GameGUI.CloseJumboCactpotResults(index)`: Closes the Jumbo Cactpot ticket list with its prizes (LotteryWeeklyRewardList), which the broker's View the payout and the Cactpot cashier show. See recipe "Play the Mini and Jumbo Cactpot".
+- `GameGUI.OpenFashionReport()`: Asks the server for the Fashion Report, as the Timers window's button does. See recipe "Read the week's Fashion Report" in `Quest.md`.
 - `GameGUI.GetShownLeve(index)`: The leve a levemete's list (GuildLeve) shows in its detail pane. See recipe "Read the prompts on screen".
 - `GameGUI.ShowGuildLeve(leveId, index)`: Shows a leve in the levemete list's detail pane (the menu's Battlecraft, Fieldcraft or Tradecraft Leves opens the list). See recipe "Take a leve from a levemete".
 - `GameGUI.SelectGuildLeveCategory(category, index)`: Chooses one of the levemete list's (GuildLeve) three category buttons. See recipe "Take a leve from a levemete".
@@ -72,5 +142,16 @@ Continues `GameGUI.md`, which has the orientation and recipes.
 
 ## No example yet
 
+- `GameGUI.GetItemMenuTarget()`: The stack the open item menu belongs to.
+- `GameGUI.ClosePlacard(index)`: Closes a plot's placard (HousingSignBoard); World.GetPlacard reads it. (Needs API-Lib)
+- `GameGUI.CloseSharedFates(index)`: Closes the Shared FATE window. (Needs API-Lib)
+- `GameGUI.ClosePlanting(index)`: Closes the planting window without planting. (Needs API-Lib)
+- `GameGUI.GetAetherialWheels(index)`: Reads the open aetherial wheel stand (AetherialWheel). (Needs API-Lib)
+- `GameGUI.SelectFreeCompanyChestCrystals(index)`: Selects the crystals of the Free Company chest; they load within 3 s. (Needs API-Lib)
+- `GameGUI.OpenFreeCompanyChestHistory(index)`: Opens the history of the open Free Company chest (FreeCompanyChestLog); Inventory.GetFreeCompanyChestHistory reads it. (Needs API-Lib)
+- `GameGUI.CloseFreeCompanyChestHistory(index)`: Closes the history of the Free Company chest. (Needs API-Lib)
+- `GameGUI.CloseGlamourDresser(index)`: Closes the glamour dresser (MiragePrismPrismBox). (Needs API-Lib)
+- `GameGUI.ClosePartyFinder(index)`: Closes the Party Finder (LookingForGroup). (Needs API-Lib)
+- `GameGUI.ClosePartyFinderListing(index)`: Closes the details of a recruitment (LookingForGroupDetail), which stay open without the Party Finder. (Needs API-Lib)
 - `GameGUI.CloseOceanFishingResult(index)`: Closes the result window of an ocean fishing voyage (IKDResult). (Needs API-Lib)
 - `GameGUI.AcceptCustomDeliveryRank(index)`: Presses Accept in the reward window of a Custom Delivery client's new rank (SatisfactionSupplyResult), which follows the client's scene after the delivery that filled the satisfaction. (Needs API-Lib)

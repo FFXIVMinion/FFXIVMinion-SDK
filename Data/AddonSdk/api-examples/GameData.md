@@ -48,11 +48,11 @@ log(string.format("Gil shop %s sells %d items here; raw name %d bytes", tostring
 - `GameData.IsInitialized()`: Reports whether the selected Data.bin was verified and loaded during startup. See recipe "Read rows of a game sheet".
 - `GameData.GetContext()`: Returns metadata for the selected static-data blob. See recipe "Read rows of a game sheet".
 - `GameData.Describe(sheet)`: Returns the exported fields and prepared indexes for one sheet. See recipe "Read rows of a game sheet".
-- `GameData.GetRow(sheet, rowId, subrowId)`: Copies one row from a sheet into a new table you may change. See recipe "Read rows of a game sheet".
+- `GameData.GetRow(sheet, rowId, subrowId)`: Copies one row from a sheet into a new table you may change. See recipe "Open a window of the main menu" in `GameGUI.md`.
 - `GameData.GetBatch(sheet, rowIds, fields)`: Copies several rows in input order. See recipe "Read rows of a game sheet".
 - `GameData.GetPage(sheet, offset, limit, fields)`: Copies rows in source order from a bounded page. See recipe "Read rows of a game sheet".
 - `GameData.GetSubrows(sheet, rowId, offset, limit)`: Copies subrows for one row ID, ordered by SubrowId. See recipe "Read rows of a game sheet".
 - `GameData.FindRows(sheet, index, key, offset, limit)`: Copies rows matched by a sheet index and an unsigned decimal key. See recipe "Read rows of a game sheet".
 - `GameData.SearchText(sheet, field, text, offset, limit)`: Copies rows whose text field contains a text, in sheet order: items by name, for example. See recipe "Read rows of a game sheet".
 - `GameData.GetRawString(sheet, rowId, field, subrowId)`: Returns exact raw SeString bytes for one exported string field. See recipe "Read rows of a game sheet".
-- `GameData.GetCachedRow(sheet, rowId)`: Returns one row of any sheet from the shared cache; the usual way to read a row. See recipe "Read the hunting log of the current class" in `Quest.md`.
+- `GameData.GetCachedRow(sheet, rowId)`: Returns one row of any sheet from the shared cache; the usual way to read a row. See recipe "Read a plot's placard" in `World.md`.

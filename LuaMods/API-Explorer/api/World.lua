@@ -33,6 +33,39 @@ end
 add("world", "World.GetServerTime", "GetServerTime", "function",
     "World.GetServerTime(): integer?", "Server Unix time.", nil,
     { row("unixSeconds", "integer?", "Seconds or nil.") }, nil, "world.serverTime")
+add("world", "World.GetHousing", "GetHousing", "function",
+    "World.GetHousing(): Api.World.Housing?", "The ward, house, room or company workshop you are in.", nil,
+    { row("housing", "Api.World.Housing?", "TerritoryId, WorldId, Ward, Plot, Room, IsApartment, IsInWorkshop; Plot 0 on the street. Nil outside housing areas.") },
+    "housing", "world.housing")
+add("world", "World.GetGardenBeds", "GetGardenBeds", "function",
+    "World.GetGardenBeds(): Api.World.GardenBed[]?", "The garden beds around you in a housing ward and what grows in them.", nil,
+    { row("beds", "Api.World.GardenBed[]?", "EntityId, Plot, Patch, Bed, SeedId (GardeningSeed row, 0 empty), Stage (4 is ready to be harvested), NeedsTending. Nil outside a ward.") },
+    "gardenBeds")
+add("world", "World.GetFurniture", "GetFurniture", "function",
+    "World.GetFurniture([plot]): Api.World.Furnishing[]?", "The furnishings placed in the house or on the plots of the ward you are in.",
+    { row("plot?", "integer", "Only this plot, 1 to 60; all when omitted.") },
+    { row("furniture", "Api.World.Furnishing[]?", "FurnitureId (HousingFurniture row when IsIndoor, else HousingYardObject row; its Item is the item), IsIndoor, IsUsable (also an entity with that BaseId; only while loaded), Plot, StainId, X, Y, Z, Rotation (radians). Nil outside housing areas.") },
+    "furniture")
+add("world", "World.GetPlanting", "GetPlanting", "function",
+    "World.GetPlanting(): Api.World.Planting?", "The open planting window of a garden bed or flowerpot.", nil,
+    { row("planting", "Api.World.Planting?", "Soil and Seed (ItemId, Container, Slot; nil while not chosen), IsFlowerpot and Choices (Container, Slot): what the open soil or seed menu offers. Nil while the window is closed.") },
+    "planting")
+add("world", "World.GetSelectedWard", "GetSelectedWard", "function",
+    "World.GetSelectedWard(): Api.World.SelectedWard?", "The ward shown in a residential district's ward list and its free plots.", nil,
+    { row("ward", "Api.World.SelectedWard?", "TerritoryId, Ward and FreePlots; nil while the ward list is closed.") },
+    "selectedWard")
+add("world", "World.GetPlacard", "GetPlacard", "function",
+    "World.GetPlacard(): Api.World.Placard?", "The open placard of a residential plot: who may buy it, for how much, and its lottery.", nil,
+    { row("placard", "Api.World.Placard?", "TerritoryId, Ward, Plot and Sale (Price, IsLottery, Buyers, Phase, PhaseEnds, Entries, WinningNumber, OwnEntry, Refund, RefundEnds); Sale is nil for a plot with an owner. Nil while no placard is open.") },
+    "placard")
+add("world", "World.GetSharedFates", "GetSharedFates", "function",
+    "World.GetSharedFates(): Api.World.SharedFate[]?", "The Shared FATE rank of every zone that has one.", nil,
+    { row("fates", "Api.World.SharedFate[]?", "TerritoryId, Rank, Completed, Needed and IsMaxRank; nil until the Shared FATE window was open once since login.") },
+    "sharedFates")
+add("world", "World.RequestSharedFates", "RequestSharedFates", "function",
+    "World.RequestSharedFates(): boolean, string", "Ask the server for the current Shared FATE ranks.", nil,
+    { row("submitted", "boolean", "Requests sent."), row("status", "string", "Submitted, Pending within one second of the last request, Unavailable or NativeFault.") },
+    "requestSharedFates").sideEffect = "Sends one request per expansion."
 add("world", "World.GetWeatherId", "GetWeatherId", "function",
     "World.GetWeatherId(): integer?", "Current weather ID.", nil,
     { row("weatherId", "integer?", "Weather row ID or nil.") }, nil, "world.weatherId")
@@ -398,6 +431,11 @@ end
 local function refreshContext(app)
     local ok, value = app:CheckedCall("World", "World.GetServerTime", World.GetServerTime)
     app.live["world.serverTime"] = ok and App.Display(value) or "Unavailable"
+    ok, value = app:CheckedCall("World", "World.GetHousing", World.GetHousing)
+    if ok and value then
+        value = string.format("ward %d, plot %d%s", value.Ward, value.Plot, value.IsInWorkshop and ", workshop" or "")
+    end
+    app.live["world.housing"] = ok and App.Display(value) or "Unavailable"
     ok, value = app:CheckedCall("World", "World.GetWeatherId", World.GetWeatherId)
     app.live["world.weatherId"] = ok and withName(app, "World.GetWeatherId", value, "@Weather") or "Unavailable"
     local hour, minute
@@ -576,6 +614,118 @@ local function eorzeaWindowResult(app, state)
     return result
 end
 
+local housingFields = { "TerritoryId", "WorldId", "Ward", "Plot", "Room", "IsApartment", "IsInWorkshop" }
+local function housingResult(app)
+    local ok, housing = app:CheckedCall("World", "World.GetHousing", World.GetHousing)
+    if not ok then
+        return App.FormatResult(housing)
+    elseif not housing then
+        return app:ReturnsResult("World", "housing", nil)
+    end
+    local result = App.TableResult({ "Field", "Value" })
+    for _, field in ipairs(housingFields) do
+        App.AddRow(result, field, housing[field])
+    end
+    return result
+end
+
+local gardenBedFields = { "EntityId", "Plot", "Patch", "Bed", "SeedId", "Stage", "NeedsTending" }
+local function gardenBedsResult(app)
+    local ok, beds = app:CheckedCall("World", "World.GetGardenBeds", World.GetGardenBeds)
+    if not ok then
+        return App.FormatResult(beds)
+    elseif not beds then
+        return app:ReturnsResult("World", "gardenBeds", nil)
+    end
+    local result = App.TableResult(gardenBedFields)
+    for _, bed in ipairs(beds) do
+        App.AddRow(result, bed.EntityId, bed.Plot, bed.Patch, bed.Bed, bed.SeedId, bed.Stage, bed.NeedsTending)
+    end
+    return result
+end
+
+local furnishingFields = { "FurnitureId", "IsIndoor", "IsUsable", "Plot", "StainId", "X", "Y", "Z", "Rotation" }
+local function furnitureResult(app)
+    local ok, furniture = app:CheckedCall("World", "World.GetFurniture", World.GetFurniture)
+    if not ok then
+        return App.FormatResult(furniture)
+    elseif not furniture then
+        return app:ReturnsResult("World", "furniture", nil)
+    end
+    local result = App.TableResult(furnishingFields)
+    for _, entry in ipairs(furniture) do
+        App.AddRow(result, entry.FurnitureId, entry.IsIndoor, entry.IsUsable, entry.Plot, entry.StainId, entry.X, entry.Y, entry.Z, entry.Rotation)
+    end
+    return result
+end
+
+local function plantingResult(app)
+    local ok, planting = app:CheckedCall("World", "World.GetPlanting", World.GetPlanting)
+    if not ok then
+        return App.FormatResult(planting)
+    elseif not planting then
+        return app:ReturnsResult("World", "planting", nil)
+    end
+    local result = App.TableResult({ "Field", "ItemId", "Container", "Slot" })
+    for _, field in ipairs({ "Soil", "Seed" }) do
+        local item = planting[field] or {}
+        App.AddRow(result, field, item.ItemId, item.Container, item.Slot)
+    end
+    for position, choice in ipairs(planting.Choices) do
+        local slot = Inventory.GetSlot(choice.Container, choice.Slot)
+        App.AddRow(result, "Choice " .. position, slot and slot.ItemId, choice.Container, choice.Slot)
+    end
+    return result
+end
+
+local function selectedWardResult(app)
+    local ok, ward = app:CheckedCall("World", "World.GetSelectedWard", World.GetSelectedWard)
+    if not ok then
+        return App.FormatResult(ward)
+    elseif not ward then
+        return app:ReturnsResult("World", "selectedWard", nil)
+    end
+    local result = App.TableResult({ "Field", "Value" })
+    App.AddRow(result, "TerritoryId", ward.TerritoryId)
+    App.AddRow(result, "Ward", ward.Ward)
+    App.AddRow(result, "FreePlots", table.concat(ward.FreePlots, ", "))
+    return result
+end
+
+local placardFields = { "TerritoryId", "Ward", "Plot" }
+local placardSaleFields = { "Price", "IsLottery", "Buyers", "Phase", "PhaseEnds", "Entries", "WinningNumber", "OwnEntry", "Refund", "RefundEnds" }
+local function placardResult(app)
+    local ok, placard = app:CheckedCall("World", "World.GetPlacard", World.GetPlacard)
+    if not ok then
+        return App.FormatResult(placard)
+    elseif not placard then
+        return app:ReturnsResult("World", "placard", nil)
+    end
+    local result = App.TableResult({ "Field", "Value" })
+    for _, field in ipairs(placardFields) do
+        App.AddRow(result, field, placard[field])
+    end
+    for _, field in ipairs(placard.Sale and placardSaleFields or {}) do
+        App.AddRow(result, "Sale." .. field, placard.Sale[field])
+    end
+    return result
+end
+
+local sharedFateFields = { "TerritoryId", "Rank", "Completed", "Needed", "IsMaxRank" }
+local function sharedFatesResult(app)
+    local ok, fates = app:CheckedCall("World", "World.GetSharedFates", World.GetSharedFates)
+    if not ok then
+        return App.FormatResult(fates)
+    elseif not fates then
+        return app:ReturnsResult("World", "sharedFates", nil)
+    end
+    local result = App.TableResult(sharedFateFields)
+    for _, fate in ipairs(fates) do
+        App.AddRow(result, fate.TerritoryId, fate.Rank, fate.Completed, fate.Needed, fate.IsMaxRank)
+    end
+    return result
+end
+
 local function raycastResult(app, state)
     local x1, y1, z1, x2, y2, z2 = state.ray1, state.ray2, state.ray3, state.ray4, state.ray5, state.ray6
     if state.rayFromPlayer then
@@ -705,6 +855,33 @@ function WorldApiExplorer.Execute(app, state, action)
     end
     if action == "selectAt" then
         state.lastResult = fateResult(app, action, selectedFate(app, state))
+        return
+    end
+    if action == "housing" then
+        state.lastResult = housingResult(app)
+        return
+    end
+    if action == "planting" then
+        state.lastResult = plantingResult(app)
+        return
+    end
+    if action == "selectedWard" then
+        state.lastResult = selectedWardResult(app)
+        return
+    end
+    if action == "sharedFates" then
+        state.lastResult = sharedFatesResult(app)
+        return
+    end
+    if action == "requestSharedFates" then
+        local ok, submitted, status = app:CheckedCall("World", "World.RequestSharedFates", World.RequestSharedFates)
+        state.lastResult = ok and app:ReturnsResult("World", action, submitted, status) or App.FormatResult(submitted)
+        return
+    end
+    if action == "gardenBeds" then
+        state.lastResult = gardenBedsResult(app)
+    elseif action == "furniture" then
+        state.lastResult = furnitureResult(app)
         return
     end
     if action == "raycast" then

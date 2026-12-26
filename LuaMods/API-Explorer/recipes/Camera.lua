@@ -206,7 +206,7 @@ end]],
 })
 
 ApiExplorerRegistry.AddRecipes("Markers", [[
-Markers reads the target signs (attack 1 to 8, bind, ignore, shapes) placed on objects: which
+Markers reads and sets the target signs (attack 1 to 8, bind, ignore, shapes) on objects: which
 object carries a sign slot, and which slot an object carries. Slot names are in `Markers.Names`.]], {
     {
         id = "ReadSigns",
@@ -229,6 +229,23 @@ local target = Target.Get()
 local slot = target and Markers.FindSlot(target.ObjectId)
 log(string.format("Signs: %d used %s; target sign %s", #used, table.concat(used, ", "),
     tostring(slot and Markers.Names[slot])))]],
+    },
+    {
+        id = "MarkKillOrder",
+        title = "Number the enemies that fight you",
+        summary = "A function that puts Attack1 to Attack5 on the enemies of your enmity list, for your party to follow.",
+        uses = { "Markers.Set", "Markers.Clear" },
+        example = [[
+local function MarkKillOrder()
+    for slot = 1, 5 do
+        local enemyId = Entities.PlayerEnmity:GetAt(slot)
+        if enemyId then
+            Markers.Set(slot, enemyId)
+        elseif Markers.Get(slot) then
+            Markers.Clear(slot)
+        end
+    end
+end]],
     },
 })
 

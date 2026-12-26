@@ -60,7 +60,7 @@ log("Last selected: " .. tostring(last and last.Name) .. ", summoned object " ..
 
 ## Shown in recipes
 
-- `Retainers.Iterate()`: Use directly in a for loop: for index, retainer in Retainers.Iterate() do ... end The hired retainers in display order; nothing until the server has sent the roster. See recipe "List the retainers and their ventures".
+- `Retainers.Iterate()`: Use directly in a for loop: for index, retainer in Retainers.Iterate() do ... end The hired retainers in display order; nothing until the server has sent the roster. See recipe "Find an item in the saddlebags, the dresser and with the retainers" in `Inventory.md`.
 - `Retainers.GetRetainer(index)`: Returns the reused handle of a roster position, or nil past the roster. See recipe "List the retainers and their ventures".
 - `Retainers.GetLastSelected()`: See recipe "List the retainers and their ventures".
 - `Retainers.GetMaxEntitlement()`: See recipe "List the retainers and their ventures".

@@ -1,6 +1,7 @@
 # Workshop
 
-Workshop is Free Company submarine voyages as data and math: sectors, builds from four parts and a
+Workshop is Free Company submarines: the registered vessels and the company's unlocked sectors inside
+the company workshop, and voyages as data and math anywhere: sectors, builds from four parts and a
 rank, a route's distance, duration, fuel and exp, a sector's expected gil, and a chosen next voyage
 for a vessel. It reads no window; the workshop windows are the GameGUI.GetWorkshop* functions.
 
@@ -34,6 +35,35 @@ local function CheckSubmarine(vessel, rank)
 end
 ```
 
+### List the submarines and their next voyages
+
+A function that names each registered submarine's time left or the route ChooseRoute picks for it, in the company workshop.
+
+Changes game state. Uses `Workshop.GetSubmarines`, `Workshop.GetSectorProgress`, `Workshop.ChooseRoute`, `World.GetServerTime`, `Player.HasFreeCompanyPermission`.
+
+```lua
+local VOYAGE_DEPLOYMENT = 72 -- FCAuthority row
+-- Nil outside the workshop and until the voyage control panel was opened once.
+local function NextVoyages()
+    local submarines, progress = Workshop.GetSubmarines(), Workshop.GetSectorProgress()
+    if not submarines or not progress then
+        return nil
+    end
+    local lines = {}
+    for _, submarine in ipairs(submarines) do
+        local text = submarine.Status
+        if submarine.Status == "underway" then
+            text = string.format("back in %d min", math.ceil((submarine.ReturnTime - World.GetServerTime()) / 60))
+        elseif submarine.Status == "available" then
+            local route, reason = Workshop.ChooseRoute({ Rank = submarine.Rank, Build = submarine.Build, Unlocked = progress.Unlocked })
+            text = route and "next " .. table.concat(route.Sectors, "-") or reason
+        end
+        lines[#lines + 1] = submarine.Name .. ": " .. text
+    end
+    return lines, Player.HasFreeCompanyPermission(VOYAGE_DEPLOYMENT) -- false: your rank may not send them
+end
+```
+
 ### Plan a submarine voyage
 
 The Deep-sea Site sectors, a rank 1 Shark-class build, a two-sector route, one sector's value and the voyage ChooseRoute picks.
@@ -64,11 +94,13 @@ log(string.format("Voyage: %d sectors, %d open, rank cap %s; build speed %d, ran
 
 ## Shown in recipes
 
+- `Workshop.GetSubmarines()`: The Free Company's registered submarines in registration order. See recipe "List the submarines and their next voyages".
+- `Workshop.GetSectorProgress()`: The sectors the company has unlocked and explored, by SubmarineExploration row ID. See recipe "List the submarines and their next voyages".
 - `Workshop.GetSector(sectorId)`: See recipe "Plan a submarine voyage".
 - `Workshop.GetSectors(mapId)`: See recipe "Plan a submarine voyage".
 - `Workshop.GetMaxRank()`: The rank cap: the last SubmarineRank row with a capacity. See recipe "Plan a submarine voyage".
 - `Workshop.GetBuild(partIds, rank)`: See recipe "Check a submarine's parts".
 - `Workshop.GetRoute(sectorIds, build)`: A voyage of 1 to 5 sectors of one map in its shortest visiting order (all permutations), with its distance, duration, fuel and exp for the build. See recipe "Plan a submarine voyage".
 - `Workshop.GetSectorValue(sectorId, build)`: Expected gil of one visit: the loot table's chance at the build's surveillance tier times the mean quantity at its retrieval level times the price (Market.GetKnownPrice, else the vendor price). See recipe "Plan a submarine voyage".
-- `Workshop.ChooseRoute(vessel)`: Chooses a vessel's next voyage without settings: "unlock" while a sector it may visit can unlock another (most such sectors, then exp per hour), "exp" below the rank cap (best exp per hour), "value" at the cap (best expected gil per day), or "salvage" (the first commonly used Deep-sea Site route it can fly, MROJZ, JORZ, JOZ, OJ) while no loot item has a market price. See recipe "Plan a submarine voyage".
-- `Workshop.GetParts(vessel)`: The four parts of a registered submarine from the inventory (container 25004, five slots per vessel in registration order; unverified on the current patch). See recipe "Check a submarine's parts".
+- `Workshop.ChooseRoute(vessel)`: Chooses a vessel's next voyage without settings: "unlock" while a sector it may visit can unlock another (most such sectors, then exp per hour), "exp" below the rank cap (best exp per hour), "value" at the cap (best expected gil per day), or "salvage" (the first commonly used Deep-sea Site route it can fly, MROJZ, JORZ, JOZ, OJ) while no loot item has a market price. See recipe "List the submarines and their next voyages".
+- `Workshop.GetParts(vessel)`: The four parts of a registered submarine from the inventory (container 25004, five slots per vessel in registration order). See recipe "Check a submarine's parts".

@@ -3,7 +3,8 @@
 -- functions you call.
 do
 ApiExplorerRegistry.AddRecipes("Workshop", [[
-Workshop is Free Company submarine voyages as data and math: sectors, builds from four parts and a
+Workshop is Free Company submarines: the registered vessels and the company's unlocked sectors inside
+the company workshop, and voyages as data and math anywhere: sectors, builds from four parts and a
 rank, a route's distance, duration, fuel and exp, a sector's expected gil, and a chosen next voyage
 for a vessel. It reads no window; the workshop windows are the GameGUI.GetWorkshop* functions.]], {
     {
@@ -36,6 +37,34 @@ log(string.format("Voyage: %d sectors, %d open, rank cap %s; build speed %d, ran
     chosen and string.format("%s by %s", table.concat(chosen.Sectors, "-"), tostring(chosen.Reason)) or tostring(why)))]],
     },
     {
+        id = "NextVoyages",
+        title = "List the submarines and their next voyages",
+        summary = "A function that names each registered submarine's time left or the route ChooseRoute picks for it, in the company workshop.",
+        uses = { "Workshop.GetSubmarines", "Workshop.GetSectorProgress", "Workshop.ChooseRoute", "World.GetServerTime",
+            "Player.HasFreeCompanyPermission" },
+        example = [[
+local VOYAGE_DEPLOYMENT = 72 -- FCAuthority row
+-- Nil outside the workshop and until the voyage control panel was opened once.
+local function NextVoyages()
+    local submarines, progress = Workshop.GetSubmarines(), Workshop.GetSectorProgress()
+    if not submarines or not progress then
+        return nil
+    end
+    local lines = {}
+    for _, submarine in ipairs(submarines) do
+        local text = submarine.Status
+        if submarine.Status == "underway" then
+            text = string.format("back in %d min", math.ceil((submarine.ReturnTime - World.GetServerTime()) / 60))
+        elseif submarine.Status == "available" then
+            local route, reason = Workshop.ChooseRoute({ Rank = submarine.Rank, Build = submarine.Build, Unlocked = progress.Unlocked })
+            text = route and "next " .. table.concat(route.Sectors, "-") or reason
+        end
+        lines[#lines + 1] = submarine.Name .. ": " .. text
+    end
+    return lines, Player.HasFreeCompanyPermission(VOYAGE_DEPLOYMENT) -- false: your rank may not send them
+end]],
+    },
+    {
         id = "SubmarineParts",
         title = "Check a submarine's parts",
         summary = "A function that reads a registered submarine's parts and the repair materials they need, inside the company's house.",
@@ -61,8 +90,9 @@ end]],
 })
 
 ApiExplorerRegistry.AddRecipes("CosmicExploration", [[
-CosmicExploration reads the current Stellar Mission and Mech Op on the moon, a mission's static
-requirements, and drives the mission windows (list, choose, report, abandon) and Mech Op sign-up.
+CosmicExploration reads the current Stellar Mission and Mech Op on the moon, the missions on offer,
+your class scores and cosmic tool research, a mission's static requirements, and drives the mission windows (list, choose, report, abandon), the planet window
+and Mech Op sign-up.
 The game asks its own Yes/No questions; answer them with `GameGUI.AnswerYesNo`.]], {
     {
         id = "MissionState",
@@ -82,6 +112,46 @@ log(string.format("Cosmic: mission %s (score %s, row read %s), Mech Op %s (progr
     tostring(CosmicExploration.GetMissionRow() ~= nil), tostring(event and event.WKSMechaEventDataRowId),
     tostring(event and event.EventProgress), tostring(event and event.EventProgressMax),
     tostring(CosmicExploration.GetMechaEventRow() ~= nil), listed and (#listed .. " missions") or "closed"))]],
+    },
+    {
+        id = "CosmicProgress",
+        title = "Read your cosmic scores and tool research",
+        summary = "The planet and its development, then every class with a score: its tool's stage and the analysis data it holds.",
+        uses = { "CosmicExploration.GetProgress", "CosmicExploration.GetResearch" },
+        safe = true,
+        needs = "character",
+        expect = "^Cosmic progress: ",
+        example = [[
+local progress = CosmicExploration.GetProgress()
+log("Cosmic progress: " .. (progress and string.format("planet %d, development grade %d", progress.PlanetId, progress.DevGradeId)
+    or "not in Cosmic Exploration"))
+for classJobId, score in pairs(progress and progress.Scores or {}) do
+    local research = score > 0 and CosmicExploration.GetResearch(classJobId)
+    if research then
+        local parts = {}
+        for _, analysis in ipairs(research.Types) do
+            parts[#parts + 1] = string.format("type %d %d/%d", analysis.Type, analysis.Current, analysis.Needed)
+        end
+        log(string.format("Class job %d: score %d, tool stage %d%s, %s", classJobId, score, research.Stage,
+            research.UnlockedStage > research.Stage and " (next one ready)" or "", table.concat(parts, ", ")))
+    end
+end]],
+    },
+    {
+        id = "NextMission",
+        title = "Pick a mission you have no gold in",
+        summary = "A function that returns the first mission on offer for a class that is open and not completed with gold, without the mission window.",
+        uses = { "CosmicExploration.GetMissions" },
+        example = [[
+-- classJobId: 8 to 18. Nil outside Cosmic Exploration or when every offer has gold.
+local function NextMission(classJobId)
+    for _, mission in ipairs(CosmicExploration.GetMissions(classJobId) or {}) do
+        if not mission.IsGold and not mission.IsLocked then
+            return mission.MissionUnitRowId, mission.Group -- "D" to "A", "Sequential", "Provisional", "Critical", "Master"
+        end
+    end
+    return nil
+end]],
     },
     {
         id = "MissionRequirements",
@@ -107,6 +177,31 @@ end
 log(string.format("Mission %d \"%s\": silver %d, gold %d, %d s, %d recipes; needs %s; supplies %d items", found.MissionUnitId,
     found.Name, found.SilverStarRequirement, found.GoldStarRequirement, found.TimeLimit, #found.Recipes,
     table.concat(items, ", "), #found.Supplied))]],
+    },
+    {
+        id = "PlanetSteps",
+        title = "Blast off to a planet",
+        summary = "Step function for the planet window Drivingway opens once more than one planet can be visited; call it once per update until the ride starts. World Travel does this by itself.",
+        uses = { "CosmicExploration.GetPlanetList", "CosmicExploration.ChoosePlanet", "CosmicExploration.ClosePlanets",
+            "GameGUI.IsWindowVisible", "GameGUI.AnswerYesNo" },
+        example = [[
+-- planetName: the planet's name in the client language, such as "Sinus Ardorum".
+local function BlastOff(planetName)
+    if GameGUI.IsWindowVisible("SelectYesno") then
+        return GameGUI.AnswerYesNo(true) -- "Travel to the selected destination?"
+    end
+    local planets = CosmicExploration.GetPlanetList()
+    if not planets or #planets == 0 then
+        return false, "Pending" -- not open, or still filling
+    end
+    for position, name in ipairs(planets) do
+        if name == planetName then
+            return CosmicExploration.ChoosePlanet(position)
+        end
+    end
+    CosmicExploration.ClosePlanets()
+    return false, "Not unlocked"
+end]],
     },
     {
         id = "MissionSteps",
